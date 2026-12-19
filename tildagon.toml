@@ -1,0 +1,25 @@
+[app]
+name = "Tiny BASIC"
+category = "Apps"
+
+[entry]
+class = "BasicApp"
+
+[metadata]
+author = "Corteil"
+license = "MIT"
+url = "https://github.com/Corteil/tildagon-basic"
+description = "Tiny BASIC typed on the Keebdexpansion, with LEDs, sound and graphics."
+version = "1"
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/neopixels/" }
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/haptic-feedback/" }
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/position/" }

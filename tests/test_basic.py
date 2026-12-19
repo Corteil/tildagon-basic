@@ -1,0 +1,420 @@
+"""Run on a PC: python3 tests/test_basic.py"""
+import os
+import sys
+import tempfile
+import time
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# ---- fake badge modules --------------------------------------------------
+now = [0]
+def ticks():
+    now[0] += 1
+    return now[0]
+
+
+time.ticks_ms = ticks
+time.ticks_add = lambda a, b: a + b
+time.ticks_diff = lambda a, b: a - b
+
+
+def module(name, **items):
+    m = types.ModuleType(name)
+    m.__dict__.update(items)
+    sys.modules[name] = m
+    return m
+
+
+events = []
+devices = []
+
+
+class Strip:
+    def __init__(self, n):
+        self.n, self.px, self.writes = n, [(0, 0, 0)] * n, 0
+
+    def __setitem__(self, i, v):
+        self.px[i] = v
+
+    def fill(self, v):
+        self.px = [v] * self.n
+
+    def write(self):
+        self.writes += 1
+
+
+class Device:
+    def __init__(self, n):
+        self.leds, self.led_owner = Strip(n), None
+
+
+class Ring(dict):
+    def write(self):
+        pass
+
+
+class Btn:
+    def __init__(self, name, group, parents=()):
+        self.name, self.group, self.parents = name, group, list(parents)
+
+    def __eq__(self, o):
+        return (self.name, self.group) == (o.name, o.group)
+
+    def __hash__(self):
+        return hash((self.name, self.group))
+
+    def __contains__(self, other):
+        return other == self or any(other == p for p in self.parents)
+
+    def find_parent_in_group(self, group):
+        return self if self.group == group else None
+
+
+TYPES = {n: Btn(n, "System") for n in ("UP", "DOWN", "LEFT", "RIGHT", "CANCEL", "CONFIRM")}
+
+
+class Ev:
+    def __init__(self, button=None, app=None):
+        self.button, self.app = button, app
+
+
+class App:
+    def __init__(self):
+        self.overlays = []
+
+    def minimise(self):
+        events.append("minimise")
+
+    def draw_overlays(self, ctx):
+        pass
+
+
+class Bus:
+    def on(self, *a):
+        pass
+
+    def emit(self, e):
+        events.append(e)
+
+
+class Custom:
+    def __init__(self, type, data):
+        self.type, self.data = type, data
+
+
+manager = types.SimpleNamespace(hexpansion_apps={})
+module("app", App=App)
+module("events")
+module("events.custom", CustomEvent=Custom)
+module("events.input", BUTTON_TYPES=TYPES, ButtonDownEvent=Ev, ButtonUpEvent=Ev)
+module("system")
+module("system.eventbus", eventbus=Bus())
+module("system.patterndisplay")
+module("system.patterndisplay.events", PatternDisable=type("Off", (), {}),
+       PatternEnable=type("On", (), {}))
+module("system.scheduler", scheduler=types.SimpleNamespace(apps=[]))
+module("system.scheduler.events", RequestForegroundPopEvent=Ev)
+module("system.capabilities")
+module("system.capabilities.utils",
+       get_running_apps_by_capability=lambda c: devices if "neopixels" in c else [])
+module("system.hexpansion")
+module("system.hexpansion.app", _hexpansion_manager=manager)
+module("tildagonos", tildagonos=types.SimpleNamespace(leds=Ring()))
+module("imu", acc_read=lambda: (1.5, -2.0, 9.8))
+
+pkg = module("tb")
+pkg.__path__ = [ROOT]
+from tb.basic import Interpreter, note_freq          # noqa: E402
+from tb.app import BasicApp                          # noqa: E402
+
+
+class Amp:
+    def __init__(self):
+        self.bytes = 0
+
+    def write(self, b):
+        self.bytes += len(b)
+
+    def deinit(self):
+        pass
+
+
+def new():
+    a = BasicApp()
+    a.basic.dir = tempfile.mkdtemp() + "/basic"
+    a.badge.sound._open = lambda port, pins: Amp()
+    a.term.clear()
+    return a
+
+
+def type_line(a, text):
+    for c in text:
+        name = {" ": "SPACE"}.get(c, c.upper())
+        a._down(Ev(Btn(name, "Keyboard")))
+        a._up(Ev(Btn(name, "Keyboard")))
+    a._down(Ev(Btn("ENTER", "Keyboard", [TYPES["CONFIRM"]])))
+
+
+def finish(a, limit=10000):
+    for _ in range(limit):
+        if not a.basic.running or a.basic.waiting:
+            return
+        a.update(10)
+        now[0] += 10
+    raise AssertionError("program did not stop")
+
+
+def run(program, a=None):
+    a = a or new()
+    for row in program.strip().split("\n"):
+        a.basic.enter(row.strip())
+    a.term.clear()
+    a.basic.enter("RUN")
+    finish(a)
+    return a
+
+
+def out(a):
+    return "\n".join(a.term.lines).strip()
+
+
+def test_maths():
+    for expr, want in (("7/2", "3.5"), ("8/2", "4"), ("2+3*4", "14"), ("-2^2", "-4"),
+                       ("2^10", "1024"), ("10 MOD 3", "1"), ("INT(-1.5)", "-2"),
+                       ("SQR(16)", "4"), ("PI", "3.14159"), ("(1<2) AND NOT 0", "1"),
+                       ("0.1+0.2", "0.3")):
+        assert out(run("10 PRINT " + expr)) == want, expr
+    assert "MATHS" in out(run("10 PRINT 9^9^9"))
+    assert "ZERO" in out(run("10 PRINT 1/0"))
+    a = new()
+    a.basic.enter("PRINT .")
+    assert "BAD NUMBER" in out(a)
+
+
+def test_flow():
+    assert out(run('''
+        10 score = 0 : FOR i = 1 TO 5
+        20 GOSUB 100
+        30 NEXT i
+        40 PRINT "T="; Score
+        50 END
+        100 score = score + i : RETURN''')) == "T=15"
+    assert out(run('''
+        10 X=1
+        20 IF X=2 THEN PRINT "NO" : PRINT "NO"
+        30 IF X=1 THEN 50
+        40 PRINT "NO"
+        50 PRINT "YES"''')) == "YES"
+    assert out(run("10 FOR I=5 TO 1\n20 PRINT I\n30 NEXT\n40 PRINT 9")) == "9"
+    assert out(run("10 FOR X=0 TO 0.3 STEP 0.1\n20 N=N0\n30 NEXT", new())).startswith("?UNKNOWN N0")
+    assert out(run("10 C=0\n20 FOR X=0 TO 0.3 STEP 0.1\n30 C=C+1\n40 NEXT\n50 PRINT C")) == "4"
+    assert out(run("10 GOTO 99")) == "?NO LINE 99 IN 10"
+
+
+def test_input_and_break():
+    a = run('10 INPUT "N"; N, M\n20 PRINT N*M')
+    type_line(a, "6,x")
+    type_line(a, "7")
+    finish(a)
+    assert out(a).endswith("42"), out(a)
+    a = new()
+    type_line(a, "10 goto 10")
+    type_line(a, "run")
+    for _ in range(3):
+        a.update(10)
+    assert a.basic.running
+    a._down(Ev(Btn("ESCAPE", "Keyboard", [TYPES["CANCEL"]])))
+    assert not a.basic.running and "BREAK IN 10" in out(a) and not a.leaving
+    a._down(Ev(Btn("F", "Frontboard", [TYPES["CANCEL"]])))
+    a.update(10)
+    assert events[-1] == "minimise"
+
+
+def test_files():
+    a = new()
+    for row in ('10 PRINT "HI"', "20 END", "SAVE DEMO", "NEW", "LOAD DEMO", "LIST", "DIR"):
+        a.basic.enter(row)
+    assert '10 PRINT "HI"' in out(a) and "DEMO" in out(a), out(a)
+    a.basic.enter("LOAD ../X")
+    assert out(a).endswith("?BAD NAME")
+
+
+def test_leds():
+    devices[:] = [Device(64)]
+    a = run('''
+        10 PRINT HCOUNT; " "; HSIZE(1)
+        20 HWIDTH 1,8
+        30 HPLOT 1,2,3,255,0,300
+        40 HSHOW
+        50 LED 1,9,9,9''')
+    assert out(a) == "1 64", out(a)
+    assert devices[0].leds.px[17] == (255, 0, 255) and devices[0].leds.writes == 1
+    assert devices[0].led_owner is None and a.badge.ring
+    devices[0].led_owner = "someone else"
+    assert out(run("10 PRINT HCOUNT")) == "0"
+    devices[:] = []
+
+
+def test_sound():
+    assert round(note_freq("A4")) == 440 and round(note_freq("C#5")) == 554
+    a = run('10 NOTE "C4",100\n20 TONE 440,100\n30 BEEP\n40 PRINT "OK"')
+    assert out(a) == "OK"
+    manager.hexpansion_apps[2] = type("KeyboardApp", (), {})()
+    assert "KEYBOARD IS ON PORT 2" in out(run("10 BEEP")).replace("\n", "")
+    assert out(run('10 SOUNDPORT 3\n20 SOUNDPINS 2,3,4\n30 BEEP\n40 PRINT "OK"')) == "OK"
+    manager.hexpansion_apps.clear()
+    assert "PINS" in out(run("10 SOUNDPINS 1,1,2"))
+
+
+def test_extras():
+    a = run('10 PRINT TILTX; " "; GPSFIX\n20 BUZZ 100\n30 INK 255,0,0\n40 LINE 0,0,10,10')
+    assert out(a) == "1.5 0" and len(a.badge.shapes) == 1
+    assert any(getattr(e, "type", "") == "haptic" for e in events)
+    assert "NO GPS" in out(run("10 PRINT LAT"))
+    assert "BAD VARIABLE" in out(run("10 LET LED = 1"))
+
+
+def test_turtle():
+    a = run("10 FOR I=1 TO 4\n20 FD 50\n30 RT 90\n40 NEXT")
+    assert len(a.badge.shapes) == 4 and a.badge.turtle
+    assert abs(a.badge.tx) < 1e-6 and abs(a.badge.ty) < 1e-6
+    assert a.badge.heading == 0
+    a = run("10 PENUP : SETXY 10,20 : PENDOWN : LT 90 : FD 5")
+    assert len(a.badge.shapes) == 1 and round(a.badge.tx) == 5
+    a.draw(Ctx())
+
+
+def test_strings():
+    a = run('10 A$ = "BRI" + "AN"\n20 A = LEN(A$)\n30 B$ = LEFT$(A$,2) + MID$(A$,3,2) + RIGHT$(A$,1)\n'
+            '40 IF B$ = A$ THEN C$ = "SAME"\n50 NOTE "A4", 10')
+    v = a.basic.vars
+    assert v["A$"] == "BRIAN" and v["A"] == 5 and v["B$"] == "BRIAN" and v["C$"] == "SAME"
+    a.basic.waiting = [("N", None), ("S$", None)]
+    a.basic.enter("3, HI, THERE")
+    assert a.basic.vars["N"] == 3 and a.basic.vars["S$"] == "HI, THERE"
+    for bad in ('A = "X"', 'A$ = 1', 'PRINT "A" * 3', 'PRINT "A" + 1', 'PRINT 1 = "1"',
+                'IF "A" THEN END', 'PRINT -"A"', 'PRINT 2 ^ "A"', 'CLS : PLOT "1",2'):
+        a = run("10 " + bad)
+        assert "MISMATCH" in out(a), (bad, out(a))
+
+
+def test_conversions():
+    a = run('10 A$ = "N" + STR$(2.5)\n20 B = VAL("-12") + VAL(" 1.5 ") + VAL("CAT") + VAL("")\n30 C$ = STR$(8/2)')
+    v = a.basic.vars
+    assert v["A$"] == "N2.5" and v["B"] == -10.5 and v["C$"] == "4", v
+    assert "MISMATCH" in out(run('10 PRINT STR$("1")'))
+    assert "MISMATCH" in out(run('10 PRINT VAL(1)'))
+
+
+def test_wait():
+    a = new()
+    a.basic.enter("10 WAIT 500 : PRINT 1")
+    a.basic.enter("RUN")
+    a.basic.step(5)
+    assert a.basic.running and a.basic.wake is not None     # returned, not stuck
+    finish(a)
+    assert not a.basic.running
+
+
+def test_booleans():
+    a = run("10 D = FALSE\n20 IF NOT D THEN D = TRUE\n30 PRINT D; TRUE + TRUE; 1 = 1 AND TRUE")
+    assert out(a) == "121", out(a)
+    assert "BAD VARIABLE" in out(run("10 LET TRUE = 0")) or "SYNTAX" in out(run("10 TRUE = 0"))
+
+
+def test_else():
+    for x, want in ((1, "A1"), (2, "B1"), (3, "B2")):
+        a = run('10 X = %d\n20 IF X = 1 THEN PRINT "A1" ELSE IF X = 2 THEN PRINT "B1" ELSE PRINT "B2"' % x)
+        assert out(a) == want, (x, out(a))
+    a = run('10 IF 0 THEN 40 ELSE 30\n20 PRINT 1\n30 PRINT 3 : END\n40 PRINT 4')
+    assert out(a) == "3", out(a)
+    a = run('10 IF 1 THEN GOSUB 100 ELSE PRINT "NO"\n20 END\n100 PRINT "SUB" : RETURN')
+    assert out(a) == "SUB", out(a)
+
+
+def test_arrays():
+    a = run('10 DIM A(10), N$(2), M(3,3)\n20 FOR I=0 TO 10 : A(I)=I*I : NEXT\n'
+            '30 N$(1)="HI" : M(2,3)=7 : A=5\n40 PRINT A(3); N$(1); M(2,3); A; A(A)')
+    assert out(a) == "9HI7525", out(a)
+    for bad, msg in (("DIM A(3) : A(4)=1", "BAD INDEX"), ("B(1)=1", "NO ARRAY"),
+                     ("DIM A(2000)", "TOO BIG"), ('DIM A(3) : A(1)="X"', "MISMATCH")):
+        assert msg in out(run("10 " + bad)).replace("\n", ""), (bad, out(run("10 " + bad)))
+
+
+def test_inkey():
+    a = new()
+    a.basic.enter('10 K$=INKEY$ : IF K$="" THEN 10')
+    a.basic.enter("20 A$=INKEY$")
+    a.basic.enter("RUN")
+    a.basic.step(5)
+    a._key("SHIFT")
+    a._key("SPACE")
+    finish(a)
+    assert a.basic.vars["K$"] == " " and a.basic.vars["A$"] == "", a.basic.vars
+
+
+def test_auto():
+    a = new()
+
+    def enter():
+        a._key("ENTER")
+
+    a.basic.enter("20 PRINT 2")
+    for c in "AUTO":
+        a._key(c)
+    enter()
+    assert a.typed == "10 "
+    a.typed += "PRINT 1"
+    enter()
+    assert a.typed == "20 PRINT 2", a.typed      # existing line offered
+    enter()
+    assert a.typed == "30 "
+    enter()                                      # empty line ends AUTO
+    assert a.typed == "" and a.basic.auto is None
+    assert a.basic.listing() == ["10 PRINT 1", "20 PRINT 2"]
+    a.basic.enter("AUTO 100,5")
+    a.basic.enter("100 END")
+    assert a.basic.prefill() == "105 "
+    a.basic.enter("RUN")
+    assert a.basic.auto is None
+
+
+def test_start_screen():
+    folder = tempfile.mkdtemp() + "/basic"
+    a = new()
+    a.basic.dir = folder
+    a.basic.enter('10 PRINT "HI"')
+    a.basic.enter("SAVE GAME")
+    a.basic.enter("AUTORUN GAME")
+    a.term.clear()
+    a.basic.enter("AUTORUN NOPE")
+    assert "NOT FOUND" in out(a)
+    old = a.basic.__class__.__init__.__defaults__
+    a.basic.__class__.__init__.__defaults__ = (folder,)
+    try:
+        b, c = BasicApp(), BasicApp()
+    finally:
+        a.basic.__class__.__init__.__defaults__ = old
+    assert b.menu == "GAME" and "ENTER: RUN" in out(b)
+    b._choose(Btn("ENTER", "Keyboard"))
+    finish(b)
+    assert out(b) == "HI", out(b)
+    c._choose(Btn("ESCAPE", "Keyboard"))
+    assert c.menu is None and out(c) == "READY" and not c.basic.program
+    a.basic.enter("AUTORUN OFF")
+    assert a.basic.autorun_name() is None
+
+
+class Ctx:
+    LEFT = MIDDLE = 0
+
+    def __getattr__(self, name):
+        return lambda *args: self
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

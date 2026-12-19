@@ -1,0 +1,95 @@
+# Tiny BASIC for the Tildagon
+
+BASIC on the EMF badge, typed on the Keebdexpansion keyboard.
+
+## Install
+
+    mpremote fs mkdir :/apps/tildagon_basic
+    mpremote fs cp __init__.py app.py badge.py basic.py sound.py terminal.py metadata.json tildagon.toml :/apps/tildagon_basic/
+    mpremote reset
+
+The keyboard needs its own driver running (it installs itself when plugged in).
+
+## Keys
+
+| Key | Does |
+|---|---|
+| ENTER | Run the line, or store it if it starts with a number |
+| UP | Recall the last command |
+| ESC | Stop a program |
+| Badge F | Stop a program; press again to leave |
+| Badge A / D, or joystick up / down | Scroll the screen |
+
+A line number on its own deletes that line.
+
+## Language
+
+Commands: `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`, `LOAD name`, `DIR`, `HELP`,
+`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`.
+
+`AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
+After `AUTORUN name`, the app starts with a screen offering to run that
+program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
+Programs are saved in `/basic`, outside the app folder.
+
+Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `DIM`,
+`GOTO`, `GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `WAIT ms`, `PAUSE ms`, `REM`, `END`.
+Separate statements with `:`.
+
+Variables hold numbers, names up to 32 characters. Keywords need a space or
+symbol after them (`FOR I=1 TO 10`).
+
+Maths: `+ - * / ^ MOD`, `= <> < > <= >=`, `AND OR NOT`, `TRUE` (1), `FALSE` (0), `INT ABS SQR SIN COS ATN PI`,
+`RND(n)` (1 to n), `RND()` (0 to 1). Angles are radians.
+
+Arrays: `DIM A(10)`, `DIM N$(5)`, `DIM M(8,8)`; subscripts start at 0, up to
+1000 elements in all. `INKEY$` gives the next key pressed, or "".
+
+## Badge commands
+
+| Command | Does |
+|---|---|
+| `CLS`, `INK r,g,b` | Clear; set the drawing colour |
+| `PLOT x,y`, `LINE x1,y1,x2,y2`, `CIRCLE x,y,r` | Draw; 0,0 is the centre, edges are about 120 away |
+| `FD n`, `BK n`, `LT deg`, `RT deg` | Turtle: forward, back, turn |
+| `PENUP`, `PENDOWN`, `HOME`, `SETXY x,y`, `SETH deg` | Turtle pen and position |
+| `SHOWTURTLE`, `HIDETURTLE` | Show or hide the turtle |
+| `LED n,r,g,b` | Badge ring LED 1-12, or 0 for all |
+| `BUTTON("A")` | 1 while held: A-E, UP, DOWN, LEFT, RIGHT, or a key |
+| `TILTX`, `TILTY` | Accelerometer |
+
+The ring stays as you set it until `NEW`, `RUN` or leaving the app.
+
+## Hexpansion LEDs (neopixels capability)
+
+`HCOUNT`, `HSIZE(d)`, `HLED d,n,r,g,b`, `HFILL d,r,g,b`, `HWIDTH d,w`,
+`HPLOT d,x,y,r,g,b` (1,1 is top left), `HSHOW`.
+
+Devices and LEDs count from 1. `HPLOT` assumes the driver numbers LEDs row by
+row. When a program ends, BASIC gives the LEDs back and the driver may redraw
+them, so end with a loop or `WAIT` to keep a picture up.
+
+## Sound
+
+`BEEP`, `TONE hz,ms`, `NOTE "C#4",ms`, `VOLUME 0-10` (starts at 4),
+`SOUNDPORT 1-6` (starts at 2), `SOUNDPINS bclk,ws,data` (high-speed pins 1-4,
+starts at 1,2,3).
+
+An I2S amp cannot be detected: with none fitted, the commands run silently.
+
+## Haptics and GPS
+
+`BUZZ` or `BUZZ ms`. `GPSFIX`, `LAT`, `LON`, `SPEED_KN`, `BEARING`.
+
+## Tests
+
+    python3 tests/test_basic.py
+
+Runs on a PC with stand-ins for the badge modules.
+
+## Text variables
+
+Names ending in `$` hold text (up to 255 characters): `A$ = "HI"`, `INPUT N$`.
+Join with `+`, compare with `=` `<>` `<` `>`. `LEN(A$)`, `LEFT$(A$,n)`,
+`RIGHT$(A$,n)`, `MID$(A$,first,n)`. `STR$(n)` turns a number into text and
+`VAL(A$)` turns text into a number (0 if it isn't one). Other names hold numbers; no declaring.

@@ -1,0 +1,946 @@
+"""Tiny BASIC interpreter. No badge imports: hardware goes through `host`."""
+import math
+
+try:
+    import random
+except ImportError:
+    import urandom as random
+
+
+class BasicError(Exception):
+    pass
+
+
+OPS2 = ("<=", ">=", "<>")
+OPS1 = "+-*/^()=<>,;:"
+DIGITS = "0123456789"
+MAX_LINES = 500
+MAX_TEXT = 255
+MAX_CELLS = 1000             # in all arrays together
+
+
+def is_alpha(c):
+    return "A" <= c <= "Z" or "a" <= c <= "z"
+
+
+def tokenize(text):
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t":
+            i += 1
+        elif c == '"':
+            j = text.find('"', i + 1)
+            if j < 0:
+                raise BasicError("MISSING QUOTE")
+            out.append(("str", text[i + 1:j]))
+            i = j + 1
+        elif c in DIGITS or c == ".":
+            j = i
+            while j < n and (text[j] in DIGITS or text[j] == "."):
+                j += 1
+            s = text[i:j]
+            try:
+                if s.strip(".") == "":
+                    raise ValueError
+                out.append(("num", float(s) if "." in s else int(s)))
+            except ValueError:
+                raise BasicError("BAD NUMBER")
+            i = j
+        elif is_alpha(c):
+            j = i
+            while j < n and (is_alpha(text[j]) or text[j] in DIGITS or text[j] == "_"):
+                j += 1
+            if j < n and text[j] == "$":     # a text variable or function
+                j += 1
+            word = text[i:j].upper()
+            if word == "REM":
+                out.append(("id", "REM"))
+                break
+            if len(word) > 32:
+                raise BasicError("NAME TOO LONG")
+            out.append(("id", word))
+            i = j
+        elif text[i:i + 2] in OPS2:
+            out.append(("op", text[i:i + 2]))
+            i += 2
+        elif c in OPS1:
+            out.append(("op", c))
+            i += 1
+        else:
+            raise BasicError("BAD CHARACTER " + c)
+    return out
+
+
+def split_statements(tokens):
+    """Split at ':'. THEN also ends a statement, so IF skips the rest of a line."""
+    out, cur = [], []
+    for t in tokens:
+        if t == ("op", ":"):
+            if cur:
+                out.append(cur)
+            cur = []
+        elif t == ("id", "ELSE"):
+            if cur:
+                out.append(cur)
+            out.append([t])
+            cur = []
+        elif t == ("id", "THEN"):
+            cur.append(t)
+            out.append(cur)
+            cur = []
+        else:
+            if (not cur and out and t[0] == "num"
+                    and out[-1][-1] in (("id", "THEN"), ("id", "ELSE"))):
+                cur.append(("id", "GOTO"))
+            cur.append(t)
+    if cur:
+        out.append(cur)
+    return out
+
+
+def fmt(v):
+    if isinstance(v, float):
+        return "%.6g" % v
+    return str(v)
+
+
+def num(v):
+    """v must be a number, not text."""
+    if isinstance(v, str):
+        raise BasicError("TYPE MISMATCH")
+    return v
+
+
+def txt(v):
+    """v must be text."""
+    if not isinstance(v, str):
+        raise BasicError("TYPE MISMATCH")
+    return v
+
+
+def number(v):
+    """Keep numbers sane: huge integers become floats, so maths can't hang."""
+    if isinstance(v, complex):
+        raise BasicError("MATHS ERROR")
+    if isinstance(v, int) and not -10 ** 15 < v < 10 ** 15:
+        return float(v)
+    if isinstance(v, float) and (v != v or abs(v) == float("inf")):
+        raise BasicError("MATHS ERROR")    # MicroPython gives inf, not an error
+    return v
+
+
+def parse_number(s):
+    """Typed text to a number; raises ValueError or BasicError if it isn't one."""
+    s = s.strip()
+    return number(float(s) if ("." in s or "E" in s.upper()) else int(s))
+
+
+# statement name -> (host method, number of arguments)
+HOST_STATEMENTS = {
+    "LED": ("led", 4), "HLED": ("hled", 5), "HFILL": ("hfill", 4),
+    "HWIDTH": ("hwidth", 2), "HPLOT": ("hplot", 6), "HSHOW": ("hshow", 0),
+    "VOLUME": ("volume", 1), "SOUNDPORT": ("soundport", 1),
+    "SOUNDPINS": ("soundpins", 3),
+    "CLS": ("cls", 0), "INK": ("ink", 3), "PLOT": ("plot", 2),
+    "LINE": ("line", 4), "CIRCLE": ("circle", 3),
+    "FD": ("forward", 1), "BK": ("back", 1), "LT": ("left", 1),
+    "RT": ("right", 1), "PENUP": ("penup", 0), "PENDOWN": ("pendown", 0),
+    "HOME": ("home", 0), "SETXY": ("setxy", 2), "SETH": ("seth", 1),
+    "SHOWTURTLE": ("showturtle", 0), "HIDETURTLE": ("hideturtle", 0),
+}
+# function name -> (host method, number of arguments)
+HOST_FUNCTIONS = {
+    "HCOUNT": ("hcount", 0), "HSIZE": ("hsize", 1), "BUTTON": ("button", 1),
+    "INKEY$": ("inkey", 0), "TILTX": ("tiltx", 0), "TILTY": ("tilty", 0),
+    "GPSFIX": ("gpsfix", 0), "LAT": ("lat", 0), "LON": ("lon", 0),
+    "SPEED_KN": ("speed_kn", 0), "BEARING": ("bearing", 0),
+}
+MATHS = ("INT", "ABS", "SQR", "SIN", "COS", "ATN", "RND")
+TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL")
+STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
+              "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
+              "BUZZ", "WAIT", "ELSE", "DIM")
+COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
+            "AUTO", "AUTORUN")
+RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
+               + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
+               + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
+
+SEMITONES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def note_freq(name):
+    """'A4' -> 440, 'C#5', 'BB3' (B flat). Octaves 0 to 8."""
+    s = name.upper().strip()
+    if not s or s[0] not in SEMITONES:
+        raise BasicError("BAD NOTE")
+    semi, s = SEMITONES[s[0]], s[1:]
+    if s[:1] == "#":
+        semi, s = semi + 1, s[1:]
+    elif s[:1] == "B":
+        semi, s = semi - 1, s[1:]
+    if not s:
+        s = "4"
+    if len(s) != 1 or s not in "012345678":
+        raise BasicError("BAD NOTE")
+    midi = 12 * (int(s) + 1) + semi
+    return 440.0 * 2 ** ((midi - 69) / 12)
+
+
+class Line:
+    """A cursor over one statement's tokens."""
+
+    def __init__(self, tokens):
+        self.t = tokens
+        self.i = 0
+
+    def peek(self):
+        return self.t[self.i] if self.i < len(self.t) else (None, None)
+
+    def take(self):
+        tok = self.peek()
+        self.i += 1
+        return tok
+
+    def accept(self, value):
+        kind, v = self.peek()
+        if kind in ("op", "id") and v == value:
+            self.i += 1
+            return True
+        return False
+
+    def expect(self, value):
+        if not self.accept(value):
+            raise BasicError("EXPECTED " + value)
+
+    def done(self):
+        return self.i >= len(self.t)
+
+
+class Interpreter:
+    def __init__(self, host, directory="/basic"):
+        self.host = host
+        self.dir = directory
+        self.program = {}        # line number -> source text
+        self.vars = {}
+        self.arrays = {}
+        self.auto = None         # [next line number, step] during AUTO
+        self.running = False
+        self.waiting = None      # variable names INPUT is still waiting for
+        self._reset([], {})
+
+    def _reset(self, code, index):
+        self.code = code         # [(line number or None, tokens)]
+        self.index = index       # line number -> position in code
+        self.pc = 0
+        self.gosubs = []
+        self.fors = []           # [name, limit, step, position after FOR]
+        self.wake = None
+
+    # ---- the prompt ------------------------------------------------------
+
+    def enter(self, text):
+        """A line typed at the prompt."""
+        if self.waiting is not None:
+            self._input(text)
+            return
+        text = text.strip()
+        if self.auto and (not text or text.isdigit()):
+            self.auto = None             # nothing after the number: finished
+            return
+        if not text:
+            return
+        if self.auto and text[0] not in DIGITS:
+            self.auto = None             # a command instead of a line
+        try:
+            if text[0] in DIGITS:
+                self._store(text)
+                if self.auto:
+                    n = 0
+                    for c in text:
+                        if c not in DIGITS:
+                            break
+                        n = n * 10 + int(c)
+                    self.auto[0] = n + self.auto[1]
+                return
+            word = text.split()[0].upper()
+            if word == "AUTORUN":
+                self.set_autorun(text[len(word):].strip())
+                return
+            if word in ("SAVE", "LOAD"):     # the name is not BASIC code
+                path = self._filename(text[len(word):])
+                if word == "SAVE":
+                    self.save(path)
+                    self.host.out("SAVED\n")
+                else:
+                    self.load(path)
+                    self.host.out("LOADED\n")
+                return
+            tokens = tokenize(text)
+            if tokens and tokens[0][0] == "id" and tokens[0][1] in COMMANDS:
+                self._command(Line(tokens))
+                return
+            code = [(None, s) for s in split_statements(tokens)]
+            self._reset(code, {})
+            self.running = True
+        except BasicError as e:
+            self.host.out("?%s\n" % e)
+        except (OSError, MemoryError) as e:
+            self.host.out("?%s\n" % (e.__class__.__name__.upper()))
+
+    def prefill(self):
+        """What AUTO puts on the line before you type."""
+        if not self.auto:
+            return ""
+        n = self.auto[0]
+        if n >= 100000:
+            self.auto = None
+            return ""
+        return "%d %s" % (n, self.program.get(n, ""))    # existing: edit it
+
+    def autorun_name(self):
+        try:
+            with open(self.dir + "/autorun.txt") as f:
+                return f.read().strip() or None
+        except OSError:
+            return None
+
+    def set_autorun(self, text):
+        import os
+        if not text:
+            self.host.out("AUTORUN %s\n" % (self.autorun_name() or "OFF"))
+            return
+        if text.upper() == "OFF":
+            if self.autorun_name():
+                os.remove(self.dir + "/autorun.txt")
+            self.host.out("AUTORUN OFF\n")
+            return
+        path = self._filename(text)
+        try:
+            os.stat(path)
+        except OSError:
+            raise BasicError("NOT FOUND")
+        with open(self.dir + "/autorun.txt", "w") as f:
+            f.write(path[len(self.dir) + 1:-4])
+        self.host.out("AUTORUN SET\n")
+
+    def start_autorun(self, name):
+        try:
+            self.load(self._filename(name))
+            self.run()
+        except (BasicError, OSError, MemoryError) as e:
+            self.host.out("?%s\n" % e)
+
+    def _store(self, text):
+        i = 0
+        while i < len(text) and text[i] in DIGITS:
+            i += 1
+        num, rest = int(text[:i]), text[i:].strip()
+        if not 0 < num < 100000:
+            raise BasicError("BAD LINE NUMBER")
+        if not rest:
+            self.program.pop(num, None)
+            return
+        tokenize(rest)           # report typing errors now
+        if num not in self.program and len(self.program) >= MAX_LINES:
+            raise BasicError("PROGRAM FULL")
+        self.program[num] = rest
+
+    def listing(self):
+        return ["%d %s" % (n, self.program[n]) for n in sorted(self.program)]
+
+    def _command(self, line):
+        cmd = line.take()[1]
+        if cmd == "RUN":
+            self.run()
+        elif cmd == "AUTO":
+            start = step = 10
+            if not line.done():
+                start = self._int(line)
+                if line.accept(","):
+                    step = self._int(line)
+            self._end_of(line)
+            if not (0 < start < 100000 and step > 0):
+                raise BasicError("BAD LINE NUMBER")
+            self.auto = [start, step]
+        elif cmd == "NEW":
+            self.program, self.vars, self.arrays = {}, {}, {}
+            self.host.new()
+        elif cmd == "LIST":
+            lo, hi = 0, 100000
+            if not line.done():
+                lo = hi = self._int(line)
+                if line.accept("-"):
+                    hi = 100000 if line.done() else self._int(line)
+            for n in sorted(self.program):
+                if lo <= n <= hi:
+                    self.host.out("%d %s\n" % (n, self.program[n]))
+        elif cmd == "DIR":
+            import os
+            try:
+                names = sorted(os.listdir(self.dir))
+            except OSError:
+                names = []
+            for f in names:
+                if f.endswith(".bas"):
+                    self.host.out(f[:-4] + "\n")
+        elif cmd == "HELP":
+            self.host.out("RUN LIST NEW SAVE LOAD DIR\n"
+                          "AUTO AUTORUN\n"
+                          "ESC STOPS A PROGRAM\n")
+
+    def _filename(self, text):
+        name = text.strip().strip('"').upper()
+        if not name or len(name) > 24 or not all(
+                is_alpha(c) or c in DIGITS or c in "_-" for c in name):
+            raise BasicError("BAD NAME")
+        return "%s/%s.bas" % (self.dir, name)
+
+    def save(self, path):
+        import os
+        try:
+            os.mkdir(self.dir)
+        except OSError:
+            pass
+        with open(path, "w") as f:
+            for row in self.listing():
+                f.write(row + "\n")
+
+    def load(self, path):
+        try:
+            with open(path) as f:
+                rows = f.read().split("\n")
+        except OSError:
+            raise BasicError("NOT FOUND")
+        old, self.program = self.program, {}
+        try:
+            for row in rows:
+                row = row.strip()
+                if row:
+                    if row[0] not in DIGITS:
+                        raise BasicError("BAD FILE")
+                    self._store(row)
+        except BasicError:
+            self.program = old
+            raise
+
+    # ---- running ---------------------------------------------------------
+
+    def run(self):
+        code, index = [], {}
+        for n in sorted(self.program):
+            index[n] = len(code)
+            code.extend((n, s) for s in split_statements(tokenize(self.program[n])))
+        self.vars, self.arrays = {}, {}
+        self._reset(code, index)
+        self.host.start()
+        self.running = True
+
+    def stop(self, message=None):
+        was = self.running
+        self.running = False
+        self.waiting = None
+        self.wake = None
+        if was:
+            self.host.finish()
+        if message:
+            self.host.out(message + "\n")
+
+    def brk(self):
+        n = self.code[self.pc][0] if self.pc < len(self.code) else None
+        self.host.quiet()
+        self.stop("BREAK" if n is None else "BREAK IN %d" % n)
+
+    def step(self, budget=20):
+        """Run up to `budget` statements. Returns early when blocked."""
+        while budget > 0 and self.running and self.waiting is None:
+            if self.wake is not None:
+                if self.host.ticks_left(self.wake) > 0:
+                    return
+                self.wake = None
+            if self.pc >= len(self.code):
+                self.stop()
+                return
+            num, tokens = self.code[self.pc]
+            here = self.pc
+            self.pc += 1
+            try:
+                if self._statement(Line(tokens)) is False:
+                    self.pc = here          # not ready yet: try again later
+                    return
+            except Exception as e:
+                if isinstance(e, BasicError):
+                    msg = str(e)
+                elif isinstance(e, ZeroDivisionError):
+                    msg = "DIVIDE BY ZERO"
+                elif isinstance(e, (OverflowError, ValueError)):
+                    msg = "MATHS ERROR"
+                elif isinstance(e, MemoryError):
+                    msg = "OUT OF MEMORY"
+                elif isinstance(e, RuntimeError):
+                    msg = "TOO COMPLEX"
+                else:
+                    msg = "DEVICE ERROR"
+                    print("basic:", repr(e))
+                where = "" if num is None else " IN %d" % num
+                self.stop("?%s%s" % (msg, where))
+                return
+            budget -= 1
+
+    def _input(self, text):
+        names = self.waiting
+        rest = text
+        while names and rest is not None:
+            if names[0][0].endswith("$") and len(names) == 1:
+                part, rest = rest, None          # commas are part of the text
+            else:
+                part, comma, rest = rest.partition(",")
+                if not comma:
+                    rest = None
+            part = part.strip()
+            if names[0][0].endswith("$"):
+                v = part[:MAX_TEXT]
+            else:
+                try:
+                    v = parse_number(part)
+                except (ValueError, BasicError):
+                    self.host.out("?NUMBER PLEASE\n? ")
+                    return
+            self._assign(names.pop(0), v)
+        if names:
+            self.host.out("? ")
+        else:
+            self.waiting = None
+
+    def _name(self, line):
+        kind, v = line.take()
+        if kind != "id" or v in RESERVED:
+            raise BasicError("BAD VARIABLE")
+        return v
+
+    def _jump(self, num):
+        if num not in self.index:
+            raise BasicError("NO LINE %d" % num)
+        self.pc = self.index[num]
+
+    def _end_of(self, line):
+        if not line.done():
+            raise BasicError("SYNTAX ERROR")
+
+    def _args(self, line, count, brackets=False):
+        if brackets and count:
+            line.expect("(")
+        args = []
+        for i in range(count):
+            if i:
+                line.expect(",")
+            args.append(self._expr(line))
+        if brackets:
+            if count:
+                line.expect(")")
+            elif line.accept("("):
+                line.expect(")")
+        return args
+
+    def _statement(self, line):
+        kind, word = line.peek()
+        if kind != "id":
+            raise BasicError("SYNTAX ERROR")
+        if word not in RESERVED:
+            word = "LET"
+        else:
+            line.take()
+        if word == "REM":
+            return
+        if word == "PRINT":
+            self._print(line)
+            return
+        if word == "LET":
+            target = self._target(line)
+            line.expect("=")
+            value = self._expr(line)
+            self._end_of(line)
+            self._assign(target, value)
+        elif word == "IF":
+            cond = self._expr(line)
+            line.expect("THEN")
+            if not num(cond):
+                self._skip_line(to_else=True)
+        elif word == "ELSE":          # reached only after a true IF
+            self._skip_line()
+        elif word == "DIM":
+            self._dim(line)
+        elif word in ("GOTO", "GOSUB"):
+            target = self._int(line)
+            self._end_of(line)
+            if word == "GOSUB":
+                if len(self.gosubs) >= 50:
+                    raise BasicError("GOSUB TOO DEEP")
+                self.gosubs.append(self.pc)
+            self._jump(target)
+        elif word == "RETURN":
+            if not self.gosubs:
+                raise BasicError("RETURN WITHOUT GOSUB")
+            self.pc = self.gosubs.pop()
+        elif word in ("END", "STOP"):
+            self.stop()
+        elif word == "INPUT":
+            prompt = ""
+            if line.peek()[0] == "str":
+                prompt = line.take()[1]
+                if not line.accept(";"):
+                    line.expect(",")
+            names = [self._target(line)]
+            while line.accept(","):
+                names.append(self._target(line))
+            self._end_of(line)
+            self.host.out(prompt + "? ")
+            self.waiting = names
+        elif word == "FOR":
+            self._for(line)
+        elif word == "NEXT":
+            self._next(line)
+        elif word in ("WAIT", "PAUSE"):
+            ms = max(0, self._int(line))
+            self.wake = self.host.ticks_after(min(ms, 3600000))
+        elif word in ("BEEP", "TONE", "NOTE"):
+            if self.host.sound_busy():
+                return False
+            if word == "BEEP":
+                freq, ms = 880, 100
+            elif word == "TONE":
+                freq, ms = map(num, self._args(line, 2))
+            else:
+                name, ms = self._args(line, 2)
+                freq, ms = note_freq(txt(name)), num(ms)
+            self._end_of(line)
+            if not 20 <= freq <= 8000:
+                raise BasicError("BAD FREQUENCY")
+            self.host.tone(freq, int(max(0, min(ms, 10000))))
+        elif word == "BUZZ":
+            ms = None if line.done() else self._int(line)
+            self.host.buzz(ms)
+        elif word in HOST_STATEMENTS:
+            method, count = HOST_STATEMENTS[word]
+            args = [num(a) for a in self._args(line, count)]
+            self._end_of(line)
+            getattr(self.host, method)(*args)
+        else:
+            raise BasicError("SYNTAX ERROR")
+
+    def _skip_line(self, to_else=False):
+        """Skip the rest of this line, or only as far as the matching ELSE."""
+        here, depth = self.code[self.pc - 1][0], 0
+        while self.pc < len(self.code) and self.code[self.pc][0] == here:
+            first = self.code[self.pc][1][0]
+            self.pc += 1
+            if to_else and first == ("id", "IF"):
+                depth += 1
+            elif to_else and first == ("id", "ELSE"):
+                if not depth:
+                    return
+                depth -= 1
+
+    # ---- variables and arrays ----------------------------------------------
+
+    def _subscripts(self, line):
+        line.expect("(")
+        index = [self._int(line)]
+        if line.accept(","):
+            index.append(self._int(line))
+        line.expect(")")
+        return index
+
+    def _dim(self, line):
+        while True:
+            name = self._name(line)
+            sizes = [n + 1 for n in self._subscripts(line)]    # 0 to n
+            if min(sizes) < 1:
+                raise BasicError("BAD INDEX")
+            cells = sizes[0] * (sizes[1] if len(sizes) > 1 else 1)
+            used = sum(len(a[1]) for k, a in self.arrays.items() if k != name)
+            if used + cells > MAX_CELLS:
+                raise BasicError("ARRAY TOO BIG")
+            self.arrays[name] = (sizes, ["" if name.endswith("$") else 0] * cells)
+            if not line.accept(","):
+                break
+        self._end_of(line)
+
+    def _cell(self, name, index):
+        """The list and position holding an array element."""
+        if name not in self.arrays:
+            raise BasicError("NO ARRAY " + name)
+        sizes, cells = self.arrays[name]
+        if len(index) != len(sizes) or not all(
+                0 <= i < n for i, n in zip(index, sizes)):
+            raise BasicError("BAD INDEX")
+        at = index[0]
+        if len(index) > 1:
+            at = at * sizes[1] + index[1]
+        return cells, at
+
+    def _target(self, line):
+        """Somewhere to put a value: (name, subscripts or None)."""
+        name = self._name(line)
+        if line.peek() == ("op", "("):
+            index = self._subscripts(line)
+            self._cell(name, index)
+            return name, index
+        return name, None
+
+    def _assign(self, target, value):
+        name, index = target
+        if name.endswith("$"):
+            txt(value)
+        else:
+            num(value)
+        if index is None:
+            self.vars[name] = value
+        else:
+            cells, at = self._cell(name, index)
+            cells[at] = value
+
+    def _print(self, line):
+        out, newline = "", True
+        while not line.done():
+            newline = True
+            if line.accept(";"):
+                newline = False
+            elif line.accept(","):
+                out += "  "
+                newline = False
+            else:
+                out += fmt(self._expr(line))
+        self.host.out(out + ("\n" if newline else ""))
+
+    def _for(self, line):
+        name = self._name(line)
+        line.expect("=")
+        if name.endswith("$"):
+            raise BasicError("TYPE MISMATCH")
+        start = num(self._expr(line))
+        line.expect("TO")
+        limit = num(self._expr(line))
+        step = num(self._expr(line)) if line.accept("STEP") else 1
+        self._end_of(line)
+        if step == 0:
+            raise BasicError("STEP IS ZERO")
+        self.vars[name] = start
+        self.fors = [f for f in self.fors if f[0] != name]
+        if (step > 0 and start > limit) or (step < 0 and start < limit):
+            self._skip_loop(name)
+            return
+        if len(self.fors) >= 20:
+            raise BasicError("FOR TOO DEEP")
+        self.fors.append([name, limit, step, self.pc])
+
+    def _skip_loop(self, name):
+        depth = 0
+        while self.pc < len(self.code):
+            tokens = self.code[self.pc][1]
+            self.pc += 1
+            if tokens[0] == ("id", "FOR"):
+                depth += 1
+            elif tokens[0] == ("id", "NEXT"):
+                if depth == 0:
+                    return
+                depth -= 1
+        raise BasicError("FOR WITHOUT NEXT")
+
+    def _next(self, line):
+        name = None if line.done() else self._name(line)
+        while self.fors and name is not None and self.fors[-1][0] != name:
+            self.fors.pop()
+        if not self.fors:
+            raise BasicError("NEXT WITHOUT FOR")
+        name, limit, step, back = self.fors[-1]
+        value = number(self.vars[name] + step)
+        self.vars[name] = value
+        # half a millionth of a step absorbs float rounding (STEP 0.1)
+        slack = abs(step) * 5e-7 if isinstance(value, float) else 0
+        if (value <= limit + slack) if step > 0 else (value >= limit - slack):
+            self.pc = back
+        else:
+            self.fors.pop()
+
+    # ---- expressions -----------------------------------------------------
+
+    def _int(self, line):
+        return int(num(self._expr(line)))
+
+    def _expr(self, line):
+        v = self._and(line)
+        while line.accept("OR"):
+            r = self._and(line)
+            v = 1 if (num(v) or num(r)) else 0
+        return v
+
+    def _and(self, line):
+        v = self._not(line)
+        while line.accept("AND"):
+            r = self._not(line)
+            v = 1 if (num(v) and num(r)) else 0
+        return v
+
+    def _not(self, line):
+        if line.accept("NOT"):
+            return 0 if num(self._not(line)) else 1
+        return self._compare(line)
+
+    def _compare(self, line):
+        v = self._sum(line)
+        kind, op = line.peek()
+        if kind == "op" and op in ("=", "<>", "<", ">", "<=", ">="):
+            line.take()
+            r = self._sum(line)
+            if isinstance(v, str) != isinstance(r, str):
+                raise BasicError("TYPE MISMATCH")
+            if op == "=":
+                ok = v == r
+            elif op == "<>":
+                ok = v != r
+            elif op == "<":
+                ok = v < r
+            elif op == ">":
+                ok = v > r
+            elif op == "<=":
+                ok = v <= r
+            else:
+                ok = v >= r
+            return 1 if ok else 0
+        return v
+
+    def _sum(self, line):
+        v = self._term(line)
+        while True:
+            if line.accept("+"):
+                r = self._term(line)
+                if isinstance(v, str):
+                    v = v + txt(r)
+                    if len(v) > MAX_TEXT:
+                        raise BasicError("TEXT TOO LONG")
+                else:
+                    v = number(v + num(r))
+            elif line.accept("-"):
+                v = number(num(v) - num(self._term(line)))
+            else:
+                return v
+
+    def _term(self, line):
+        v = self._unary(line)
+        while True:
+            if line.accept("*"):
+                v = number(num(v) * num(self._unary(line)))
+            elif line.accept("/"):
+                r = num(self._unary(line))
+                num(v)
+                if isinstance(v, int) and isinstance(r, int) and r and v % r == 0:
+                    v = v // r
+                else:
+                    v = v / r
+            elif line.accept("MOD"):
+                v = num(v) % num(self._unary(line))
+            else:
+                return v
+
+    def _unary(self, line):
+        if line.accept("-"):
+            return -num(self._unary(line))
+        if line.accept("+"):
+            return num(self._unary(line))
+        v = self._atom(line)
+        if line.accept("^"):
+            e = num(self._unary(line))
+            num(v)
+            whole = isinstance(v, int) and isinstance(e, int) and e >= 0
+            r = float(v) ** e
+            if whole and abs(r) < 1e15:
+                return v ** e
+            return number(r)
+        return v
+
+    def _atom(self, line):
+        kind, v = line.take()
+        if kind == "num":
+            return number(v)
+        if kind == "str":
+            return v[:MAX_TEXT]
+        if kind == "op" and v == "(":
+            r = self._expr(line)
+            line.expect(")")
+            return r
+        if kind != "id":
+            raise BasicError("SYNTAX ERROR")
+        if v in ("TRUE", "FALSE"):
+            return 1 if v == "TRUE" else 0
+        if v == "PI":
+            return math.pi
+        if v in TEXT_FUNCTIONS:
+            return self._text(v, line)
+        if v in MATHS:
+            return self._maths(v, line)
+        if v in HOST_FUNCTIONS:
+            method, count = HOST_FUNCTIONS[v]
+            return getattr(self.host, method)(*self._args(line, count, True))
+        if v in RESERVED:
+            raise BasicError("SYNTAX ERROR")
+        if line.peek() == ("op", "("):
+            cells, at = self._cell(v, self._subscripts(line))
+            return cells[at]
+        if v not in self.vars:
+            raise BasicError("UNKNOWN " + v)
+        return self.vars[v]
+
+    def _text(self, name, line):
+        line.expect("(")
+        if name == "STR$":
+            x = num(self._expr(line))
+            line.expect(")")
+            return fmt(x)
+        s = txt(self._expr(line))
+        if name == "VAL":             # 0 if the text is not a number
+            line.expect(")")
+            try:
+                return parse_number(s)
+            except (ValueError, BasicError):
+                return 0
+        if name == "LEN":
+            line.expect(")")
+            return len(s)
+        line.expect(",")
+        n = self._int(line)
+        if name == "MID$":            # MID$(s, first [, how many]), first is 1
+            count = self._int(line) if line.accept(",") else MAX_TEXT
+            line.expect(")")
+            if n < 1 or count < 0:
+                raise BasicError("BAD POSITION")
+            return s[n - 1:n - 1 + count]
+        line.expect(")")
+        if n < 0:
+            raise BasicError("BAD POSITION")
+        if name == "LEFT$":
+            return s[:n]
+        return s[max(0, len(s) - n):]
+
+    def _maths(self, name, line):
+        line.expect("(")
+        if name == "RND" and line.accept(")"):
+            return random.getrandbits(24) / 16777216
+        x = num(self._expr(line))
+        line.expect(")")
+        if name == "INT":
+            return math.floor(x)
+        if name == "ABS":
+            return abs(x)
+        if name == "SQR":
+            return math.sqrt(x)
+        if name == "SIN":
+            return math.sin(x)
+        if name == "COS":
+            return math.cos(x)
+        if name == "ATN":
+            return math.atan(x)
+        if x < 1:
+            raise BasicError("MATHS ERROR")
+        return random.randint(1, int(x))
