@@ -3,28 +3,28 @@
 No badge imports: the app gives it `apply(name, value)`, which puts a
 setting into effect or raises BasicError with a reason.
 """
-from .basic import BasicError
+from .basic import AUTO_DIR, BADGE_DIR, SD_DIR, BasicError
 
 # name, font size, row height, columns, rows
 SIZES = (("SMALL", 12, 14, 24, 11), ("MEDIUM", 16, 18, 18, 9), ("LARGE", 20, 22, 14, 7))
 COLOURS = (("GREEN", (0.3, 1.0, 0.4)), ("AMBER", (1.0, 0.7, 0.1)),
            ("WHITE", (1.0, 1.0, 1.0)), ("CYAN", (0.3, 0.9, 1.0)))
-PLACES = (("BADGE", "/basic"), ("SD CARD", "/sdcard/basic"))
+PLACES = (("AUTO", AUTO_DIR), ("FLASH", BADGE_DIR), ("SD CARD", SD_DIR))   # AUTO: SD if in
 PINS = tuple("%d,%d,%d" % (a, b, c) for a in range(1, 5) for b in range(1, 5)
              for c in range(1, 5) if len({a, b, c}) == 3)
 DEFAULTS = {"size": "MEDIUM", "colour": "GREEN", "volume": 4, "port": 2,
-            "pins": "1,2,3", "files": "BADGE", "speed": 0}
+            "pins": "1,2,3", "files": "AUTO", "speed": 0, "cursor": "LINE"}
 CHOICES = {"size": [s[0] for s in SIZES], "colour": [c[0] for c in COLOURS],
            "volume": list(range(11)), "port": list(range(1, 7)),
            "pins": list(PINS), "files": [p[0] for p in PLACES],
-           "speed": list(range(11))}
+           "speed": list(range(11)), "cursor": ["LINE", "BLOCK"]}
 KEY = "tildabasic."
 
 # page -> [(label, setting name or action)]
 PAGES = {
     "SETTINGS": [("FONT", ">FONT"), ("SOUND", ">SOUND"), ("FILES", ">FILES"),
                  ("TURTLE", ">TURTLE"), ("DONE", "<")],
-    "FONT": [("SIZE", "size"), ("COLOUR", "colour"), ("BACK", "<")],
+    "FONT": [("SIZE", "size"), ("COLOUR", "colour"), ("CURSOR", "cursor"), ("BACK", "<")],
     "SOUND": [("VOLUME", "volume"), ("PORT", "port"), ("PINS", "pins"),
               ("TEST", "!test"), ("BACK", "<")],
     "FILES": [("SAVE TO", "files"), ("BACK", "<")],

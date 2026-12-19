@@ -19,6 +19,50 @@ MAX_TEXT = 255
 MAX_CELLS = 1000             # in all arrays together
 
 
+AUTO_DIR = "auto"            # programs on the SD card if one is in, else the badge
+SD_DIR = "sd"                # programs on the SD card, wherever it is mounted
+BADGE_DIR = "/basic"         # programs on the badge's flash
+SD_PREFIX = "/sdcard"        # SD hexpansion: /sdcard; dual micro-SD: /sdcard_1, ...
+PLACES = ("SD", "FLASH")     # DIR SD, LOAD FLASH:NAME, ...
+
+
+def sd_root():
+    """Where an SD card is mounted: /sdcard, else /sdcard_1, /sdcard_2, ...;
+    None if there is none. (An empty /sdcard folder on flash does not count.)"""
+    try:
+        import vfs
+    except ImportError:
+        vfs = None
+    if vfs is not None:
+        try:
+            points = sorted(p for _fs, p in vfs.mount()
+                            if p == SD_PREFIX or p.startswith(SD_PREFIX + "_"))
+            return points[0] if points else None
+        except Exception:
+            pass
+    import os
+    try:
+        os.stat(SD_PREFIX)
+        return SD_PREFIX
+    except OSError:
+        return None
+
+
+def sd_mounted():
+    return sd_root() is not None
+
+
+def place_dir(where):
+    """The programs folder for SD or FLASH."""
+    if where == "SD":
+        return (sd_root() or SD_PREFIX) + "/basic"
+    return BADGE_DIR
+
+
+def on_sd(path):
+    return path.startswith(SD_PREFIX)
+
+
 def is_alpha(c):
     return "A" <= c <= "Z" or "a" <= c <= "z"
 
@@ -164,7 +208,7 @@ STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN", "SETTINGS", "DELETE")
+            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT")
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
                + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
@@ -221,13 +265,14 @@ class Line:
 
 
 class Interpreter:
-    def __init__(self, host, directory="/basic"):
+    def __init__(self, host, directory=AUTO_DIR):
         self.host = host
-        self.dir = directory
+        self.dir = directory     # a folder, or AUTO_DIR
         self.program = {}        # line number -> source text
         self.vars = {}
         self.arrays = {}
         self.auto = None         # [next line number, step] during AUTO
+        self.pending = None      # a line EDIT puts on the prompt
         self.running = False
         self.waiting = None      # variable names INPUT is still waiting for
         self._reset([], {})
@@ -301,7 +346,10 @@ class Interpreter:
             self.host.out("?%s\n" % (e.__class__.__name__.upper()))
 
     def prefill(self):
-        """What AUTO puts on the line before you type."""
+        """What EDIT or AUTO puts on the line before you type."""
+        if self.pending is not None:
+            text, self.pending = self.pending, None
+            return text
         if not self.auto:
             return ""
         n = self.auto[0]
@@ -310,12 +358,27 @@ class Interpreter:
             return ""
         return "%d %s" % (n, self.program.get(n, ""))    # existing: edit it
 
+    def _autorun_file(self):
+        """Kept on flash, so it is there with or without the SD card."""
+        flash = BADGE_DIR if self._dir in (AUTO_DIR, SD_DIR) else self._dir
+        return flash + "/autorun.txt"
+
     def autorun_name(self):
+        """The program to offer at start, as SD:NAME, FLASH:NAME or NAME."""
         try:
-            with open(self.dir + "/autorun.txt") as f:
+            with open(self._autorun_file()) as f:
                 return f.read().strip() or None
         except OSError:
             return None
+
+    def _place_name(self, path):
+        """A path back to SD:NAME / FLASH:NAME (NAME in any other folder)."""
+        folder, name = path.rsplit("/", 1)
+        if on_sd(path):
+            return "SD:" + name[:-4]
+        if folder == BADGE_DIR:
+            return "FLASH:" + name[:-4]
+        return name[:-4]
 
     def set_autorun(self, text):
         import os
@@ -324,17 +387,22 @@ class Interpreter:
             return
         if text.upper() == "OFF":
             if self.autorun_name():
-                os.remove(self.dir + "/autorun.txt")
+                os.remove(self._autorun_file())
             self.host.out("AUTORUN OFF\n")
             return
-        path = self._filename(text)
-        self._check_dir()
+        path = self._filename(text)              # SD:NAME, FLASH:NAME or here
+        self._check_path(path)
         try:
             os.stat(path)
         except OSError:
             raise BasicError("NOT FOUND")
-        with open(self.dir + "/autorun.txt", "w") as f:
-            f.write(path[len(self.dir) + 1:-4])
+        where = self._autorun_file()
+        try:
+            os.mkdir(where.rsplit("/", 1)[0])
+        except OSError:
+            pass
+        with open(where, "w") as f:
+            f.write(self._place_name(path))      # where it is now, for good
         self.host.out("AUTORUN SET\n")
 
     def start_autorun(self, name):
@@ -390,14 +458,28 @@ class Interpreter:
             for n in sorted(self.program):
                 if lo <= n <= hi:
                     self.host.out("%d %s\n" % (n, self.program[n]))
+        elif cmd == "EDIT":
+            n = self._int(line)
+            self._end_of(line)
+            if n not in self.program:
+                raise BasicError("NO LINE %d" % n)
+            self.pending = "%d %s" % (n, self.program[n])
         elif cmd == "SETTINGS":
             self._end_of(line)
             self.host.settings()
-        elif cmd == "DIR":
+        elif cmd == "DIR":                 # DIR [SD | FLASH]
             import os
-            self._check_dir()
+            where = self.dir
+            if not line.done():
+                word = line.take()[1]
+                if word not in PLACES:
+                    raise BasicError("DIR SD OR FLASH")
+                where = place_dir(word)
+            self._end_of(line)
+            self._check_path(where + "/")
+            self.host.out("SD CARD:\n" if on_sd(where) else "FLASH:\n")
             try:
-                names = sorted(os.listdir(self.dir))
+                names = sorted(os.listdir(where))
             except OSError:
                 names = []
             for f in names:
@@ -406,30 +488,51 @@ class Interpreter:
         elif cmd == "HELP":
             self.host.out("RUN LIST NEW DIR\n"
                           "SAVE LOAD DELETE\n"
-                          "AUTO AUTORUN\nSETTINGS\n"
+                          "AUTO AUTORUN\nEDIT SETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
-    def _filename(self, text):
+    def _filename(self, text, places=True):
+        """NAME, or SD:NAME / FLASH:NAME for that place, to a path."""
         name = text.strip().strip('"').upper()
+        folder = self.dir
+        if places and ":" in name:
+            where, name = name.split(":", 1)
+            if where not in PLACES:
+                raise BasicError("BAD NAME")
+            folder = place_dir(where)
         if not name or len(name) > 24 or not all(
                 is_alpha(c) or c in DIGITS or c in "_-" for c in name):
             raise BasicError("BAD NAME")
-        return "%s/%s.bas" % (self.dir, name)
+        return "%s/%s.bas" % (folder, name)
+
+    @property
+    def dir(self):
+        """Where programs are now: with AUTO_DIR, the SD card whenever it is in."""
+        if self._dir == AUTO_DIR:
+            return place_dir("SD" if sd_mounted() else "FLASH")
+        if self._dir == SD_DIR:
+            return place_dir("SD")
+        return self._dir
+
+    @dir.setter
+    def dir(self, value):
+        self._dir = value
+
+    def _check_path(self, path):
+        """Anything on the SD card needs the card."""
+        if on_sd(path):
+            root = sd_root()
+            if root is None or not path.startswith(root + "/"):
+                raise BasicError("NO SD CARD")
 
     def _check_dir(self):
-        """Programs on the SD card need the card."""
-        if self.dir.startswith("/sdcard/"):
-            import os
-            try:
-                os.stat("/sdcard")
-            except OSError:
-                raise BasicError("NO SD CARD")
+        self._check_path(self.dir + "/")
 
     def save(self, path):
         import os
-        self._check_dir()
+        self._check_path(path)
         try:
-            os.mkdir(self.dir)
+            os.mkdir(path.rsplit("/", 1)[0])
         except OSError:
             pass
         with open(path, "w") as f:
@@ -439,16 +542,21 @@ class Interpreter:
     def delete(self, path):
         """Remove a saved program; AUTORUN stops offering it."""
         import os
-        self._check_dir()
+        self._check_path(path)
         try:
             os.remove(path)
         except OSError:
             raise BasicError("NOT FOUND")
-        if self.autorun_name() == path[len(self.dir) + 1:-4]:
-            os.remove(self.dir + "/autorun.txt")
+        name = self.autorun_name()
+        if name:
+            try:
+                if self._filename(name) == path:
+                    os.remove(self._autorun_file())
+            except BasicError:
+                pass
 
     def load(self, path):
-        self._check_dir()
+        self._check_path(path)
         try:
             with open(path) as f:
                 rows = f.read().split("\n")

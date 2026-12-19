@@ -12,6 +12,7 @@ LONGEST = 240        # a line longer than this is split when written
 class Terminal:
     def __init__(self):
         self.cols, self.rows = COLS, ROWS
+        self.cursor_at = None
         self.clear()
 
     def clear(self):
@@ -44,18 +45,29 @@ class Terminal:
         most = max(0, self._count() - self.rows)
         self.scroll = max(0, min(most, self.scroll + (4 if up else -4)))
 
-    def view(self, typed, prompt=True):
-        """The rows to show, with the line being typed and a cursor."""
+    def view(self, typed, prompt=True, cursor=None):
+        """The rows to show, with the line being typed. Sets cursor_at to
+        (row, column) of the cursor in them (at `cursor` in typed, else its end),
+        or None when it is not on screen."""
         lines = self.lines
         last = lines[-1]
+        self.cursor_at = None
+        crow = ccol = 0
         if prompt:
-            rows = self._wrap(last + typed + "_")
+            rows = self._wrap(last + typed + " ")      # room for the cursor at the end
+            at = len(last) + (len(typed) if cursor is None else cursor)
+            crow, ccol = at // self.cols, at % self.cols
         else:
             rows = [last] if last else []
         need = self.rows + self.scroll
         i = len(lines) - 2
         while i >= 0 and len(rows) < need:
-            rows[:0] = self._wrap(lines[i])
+            before = self._wrap(lines[i])
+            rows[:0] = before
+            crow += len(before)
             i -= 1
         end = len(rows) - self.scroll
-        return rows[max(0, end - self.rows):end]
+        start = max(0, end - self.rows)
+        if prompt and start <= crow < end:
+            self.cursor_at = (crow - start, ccol)
+        return rows[start:end]

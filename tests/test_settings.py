@@ -6,6 +6,9 @@ import types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_basic as tb                                  # noqa: E402  (fake badge modules)
 from test_basic import Btn, Ev, TYPES, new, out, type_line   # noqa: E402
+import tb.app as tb_app                                  # noqa: E402
+
+tb_app.STARTERS = ()           # only test_examples_added copies examples
 
 store = {}
 saves = []
@@ -96,32 +99,118 @@ def test_sound():
 
 
 def test_files():
-    a = fresh()
-    a.open_settings()
-    key(a, "UP")                             # wraps to DONE
-    assert a.setup.rows()[-1][2]
-    key(a, "UP")                             # TURTLE
-    key(a, "UP")
-    assert a.setup.rows()[a.setup.at][0] == "FILES"
-    key(a, "ENTER")                          # FILES
-    real = os.stat
-    os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+    import tb.basic as tbb
+    card = [False]                           # is an SD card in?
+    real = tbb.sd_root
+    tbb.sd_root = lambda: "/sdcard" if card[0] else None
     try:
-        before = a.basic.dir
-        key(a, "RIGHT")
-        assert a.basic.dir == before and a.setup.message == "NO SD CARD"
-        assert "tildabasic.files" not in store
-        os.stat = lambda p: 0 if p == "/sdcard" else real(p)
-        key(a, "RIGHT")
+        a = fresh()
+        assert a.prefs["files"] == "AUTO"
+        a.basic.dir = tbb.AUTO_DIR               # as on the badge
+        assert a.basic.dir == "/basic"           # AUTO, no card: the badge
+        card[0] = True
+        assert a.basic.dir == "/sdcard/basic"    # AUTO, card in: the SD card
+        card[0] = False
+        a.open_settings()
+        key(a, "UP")                             # wraps to DONE
+        assert a.setup.rows()[-1][2]
+        key(a, "UP")                             # TURTLE
+        key(a, "UP")
+        assert a.setup.rows()[a.setup.at][0] == "FILES"
+        key(a, "ENTER")                          # FILES
+        key(a, "RIGHT")                          # AUTO -> FLASH
+        assert a.basic.dir == "/basic" and store["tildabasic.files"] == "FLASH"
+        card[0] = True
+        assert a.basic.dir == "/basic"           # FLASH stays on the badge
+        card[0] = False
+        key(a, "RIGHT")                          # SD CARD refused: on round to AUTO
+        assert a.setup.message == "NO SD CARD" and store["tildabasic.files"] == "AUTO"
+        card[0] = True
+        key(a, "LEFT")                           # AUTO -> SD CARD (wraps), card in
         assert a.basic.dir == "/sdcard/basic" and store["tildabasic.files"] == "SD CARD"
-        os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+        card[0] = False
         key(a, "ESCAPE")
         key(a, "ESCAPE")
         a.term.clear()
         a.basic.enter("DIR")
-        assert out(a) == "?NO SD CARD", out(a)
+        assert out(a) == "?NO SD CARD", out(a)   # SD CARD chosen, card gone
     finally:
-        os.stat = real
+        tbb.sd_root = real
+
+
+def test_dir_places():
+    import tempfile
+    import tb.basic as tbb
+    card = [True]
+    saved = tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR
+    root = tempfile.mkdtemp()
+    os.makedirs(root + "/sdcard")                # the card's mount point
+    tbb.SD_PREFIX, tbb.BADGE_DIR = root + "/sdcard", root + "/basic"
+    tbb.sd_root = lambda: tbb.SD_PREFIX if card[0] else None
+    try:
+        a = fresh()
+        a.basic.dir = root + "/basic"            # programs normally on flash
+        for row in ('10 PRINT "HI"', "SAVE HOME", "SAVE SD:AWAY", "NEW", "LOAD SD:AWAY"):
+            a.basic.enter(row)
+        assert a.basic.program == {10: 'PRINT "HI"'}
+        assert sorted(os.listdir(root + "/sdcard/basic")) == ["AWAY.bas"]
+        a.term.clear()
+        for row in ("DIR", "DIR FLASH", "DELETE SD:AWAY", "DIR SD", "DIR DISK", "LOAD USB:X"):
+            a.basic.enter(row)
+        assert out(a) == ("FLASH:\nHOME\nFLASH:\nHOME\nDELETED\nSD CARD:\n"
+                          "?DIR SD OR FLASH\n?BAD NAME"), out(a)
+        # AUTORUN from either place; the choice is kept on flash
+        a.basic.enter('SAVE SD:AWAY')
+        a.basic.enter("AUTORUN SD:AWAY")
+        assert open(root + "/basic/autorun.txt").read() == "SD:AWAY"
+        a.basic.enter("AUTORUN HOME")             # plain name: where it is now
+        assert a.basic.autorun_name() == "FLASH:HOME"
+        a.basic.enter("AUTORUN SD:AWAY")
+        a.term.clear()
+        a.basic.start_autorun(a.basic.autorun_name())
+        tb.finish(a)
+        assert out(a) == "HI", out(a)            # ran AWAY from the card
+        card[0] = False
+        a.term.clear()
+        a.basic.start_autorun("SD:AWAY")
+        assert out(a) == "?NO SD CARD", out(a)   # card gone: says so
+        card[0] = True
+        a.basic.enter("DELETE FLASH:HOME")       # not the autorun one: kept
+        assert a.basic.autorun_name() == "SD:AWAY"
+        a.basic.enter("DELETE SD:AWAY")          # the autorun one: off
+        assert a.basic.autorun_name() is None
+    except BaseException:
+        tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR = saved
+        raise
+    try:                                         # no card in
+        card[0] = False
+        a.term.clear()
+        for row in ("DIR SD", "SAVE SD:X", "LOAD SD:X", "DELETE SD:X", "AUTORUN SD:X"):
+            a.basic.enter(row)
+        assert out(a) == "\n".join(["?NO SD CARD"] * 5), out(a)
+    finally:
+        tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR = saved
+
+
+def test_sd_names():
+    import tb.basic as tbb
+    points = []
+    sys.modules["vfs"] = types.SimpleNamespace(mount=lambda: [(None, p) for p in points])
+    try:
+        points[:] = ["/", "/hexpansion_2"]
+        assert tbb.sd_root() is None and tbb.place_dir("SD") == "/sdcard/basic"
+        points[:] = ["/", "/hexpansion_2", "/sdcard_1"]        # dual micro-SD hexpansion
+        assert tbb.sd_root() == "/sdcard_1" and tbb.place_dir("SD") == "/sdcard_1/basic"
+        a = fresh()
+        a.basic.dir = tbb.AUTO_DIR
+        assert a.basic.dir == "/sdcard_1/basic"
+        assert a.basic._place_name("/sdcard_1/basic/GAME.bas") == "SD:GAME"
+        points[:] = ["/sdcard_1", "/sdcard"]                    # SD hexpansion first
+        assert tbb.sd_root() == "/sdcard"
+        points[:] = ["/sdcardx"]                                # not an SD card name
+        assert tbb.sd_root() is None
+    finally:
+        del sys.modules["vfs"]
 
 
 def test_turtle_speed():
@@ -133,6 +222,48 @@ def test_turtle_speed():
     a = tb.run("10 FD 90", new())            # a new start: speed 3 = 90 pixels a second
     assert a.badge.speed == 3
     assert new().badge.start_speed == 3
+
+
+def test_examples_added():
+    import tempfile
+    from tb.basic import Interpreter
+    store.clear()
+    folder = tempfile.mkdtemp() + "/basic"
+    os.makedirs(folder)
+    with open(folder + "/GUESS.bas", "w") as f:
+        f.write("10 REM MINE\n")                # a program of the same name: kept
+    old = Interpreter.__init__.__defaults__
+    Interpreter.__init__.__defaults__ = (folder,)
+    tb_app.STARTERS = ("HELLO", "GUESS", "ADVENTURE", "MISSING")
+    try:
+        a = tb_app.BasicApp()
+        assert sorted(os.listdir(folder)) == ["ADVENTURE.bas", "GUESS.bas", "HELLO.bas"]
+        assert open(folder + "/GUESS.bas").read() == "10 REM MINE\n"
+        assert "EXAMPLES ADDED:" in out(a) and store["tildabasic.examples"] is True
+        os.remove(folder + "/HELLO.bas")         # deleted by the user
+        b = tb_app.BasicApp()                        # second start: nothing again
+        assert "HELLO.bas" not in os.listdir(folder) and "EXAMPLES" not in out(b)
+        store.clear()
+        Interpreter.__init__.__defaults__ = ("/sdcard/basic",)
+        real = os.stat
+        os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+        try:
+            c = tb_app.BasicApp()                    # SD card missing: try next start
+        finally:
+            os.stat = real
+        assert "tildabasic.examples" not in store and "EXAMPLES" not in out(c)
+    finally:
+        Interpreter.__init__.__defaults__ = old
+        tb_app.STARTERS = ()
+
+
+def test_cursor_setting():
+    a = fresh()
+    a.open_settings()
+    for k in ("ENTER", "DOWN", "DOWN", "RIGHT", "ESCAPE", "ESCAPE"):
+        key(a, k)                            # FONT > CURSOR: LINE -> BLOCK
+    assert a.cursor == "BLOCK" and store["tildabasic.cursor"] == "BLOCK"
+    assert new().cursor == "BLOCK"           # kept for next time
 
 
 def test_bad_store():

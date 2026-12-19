@@ -6,18 +6,23 @@ import time
 import app
 from events.input import BUTTON_TYPES, ButtonDownEvent, ButtonUpEvent
 from system.eventbus import eventbus
-from system.scheduler.events import RequestForegroundPopEvent
+from system.scheduler.events import RequestForegroundPopEvent, RequestForegroundPushEvent
 
 from .badge import Badge
-from .basic import BasicError, Interpreter
+from .basic import SD_DIR, BasicError, Interpreter, sd_mounted
 from .terminal import Terminal
 from . import setup_menu
 
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
-MAX_TYPED = 100
+MAX_TYPED = 250
+TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
+BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
+# examples copied into the programs folder on first start (the rest stay in examples/)
+STARTERS = ("HELLO", "GUESS", "RAINBOW", "FLOWER", "ADVENTURE")
+STARTERS_DONE = "tildabasic.examples"
 
 
 class BasicApp(app.App):
@@ -27,6 +32,10 @@ class BasicApp(app.App):
         self.badge = Badge(self, self.term)
         self.basic = Interpreter(self.badge)
         self.typed = ""
+        self.pos = 0                 # cursor position in typed
+        self.cursor = "LINE"         # or BLOCK (SETTINGS > FONT > CURSOR)
+        self.blink_from = time.ticks_ms()
+        self.blink = 0               # 0 = cursor showing, 1 = hidden
         self.last = ""
         self.held = set()
         self.keys = []               # presses waiting for INKEY$
@@ -44,8 +53,12 @@ class BasicApp(app.App):
                 self._apply(name, self.prefs[name])
             except BasicError as e:
                 print("basic: setting", name, e)
+        added = self._add_examples()
         self.menu = self.basic.autorun_name()    # start screen choice
+        self.menu_saved = None                   # the screen under a re-offer
         self.term.write("TILDABASIC\n")
+        if added:
+            self.term.write("EXAMPLES ADDED:\nTYPE DIR\n")
         if self.menu:
             self.term.write("\nENTER: RUN\n %s\nESC: PROMPT\n" % self.menu)
         else:
@@ -53,6 +66,7 @@ class BasicApp(app.App):
         eventbus.on(ButtonDownEvent, self._down, self)
         eventbus.on(ButtonUpEvent, self._up, self)
         eventbus.on(RequestForegroundPopEvent, self._popped, self)
+        eventbus.on(RequestForegroundPushEvent, self._pushed, self)
 
     # ---- input -----------------------------------------------------------
 
@@ -82,7 +96,7 @@ class BasicApp(app.App):
                 self.basic.brk()
             elif self.basic.auto:
                 self.basic.auto = None
-                self.typed = ""
+                self._set_typed("")
             else:
                 self.leaving = True
         elif not self.basic.running:
@@ -96,18 +110,61 @@ class BasicApp(app.App):
         keyboard = button.find_parent_in_group("Keyboard") is not None
         name = button.name if keyboard else None
         if name == "ENTER" or (not keyboard and BUTTON_TYPES["CONFIRM"] in button):
-            program, self.menu = self.menu, None
+            program, self.menu, self.menu_saved = self.menu, None, None
             self.term.clear()
             self.basic.start_autorun(program)
         elif name == "ESCAPE" or (not keyboard and BUTTON_TYPES["CANCEL"] in button):
-            self.menu = None
-            self.term.clear()
-            self.term.write("READY\n")
+            self._leave_menu()
         elif name and (len(name) == 1):
-            self.menu = None                     # just start typing
-            self.term.clear()
-            self.term.write("READY\n")
+            self._leave_menu()                   # just start typing
             self._type(name)
+
+    def _add_examples(self):
+        """First start: copy STARTERS from the app's examples/ into the programs
+        folder. Done once (remembered in settings); existing files are kept.
+        Returns how many were copied."""
+        store = self.prefs.store
+        try:
+            if not STARTERS or store is None or store.get(STARTERS_DONE):
+                return 0
+            import os
+            here = __file__.rsplit("/", 1)[0]
+            if not here.startswith("/"):
+                here = "/" + here        # the badge gives apps/... without the /
+            source = here + "/examples"
+            try:
+                os.stat(source)
+            except OSError:
+                return 0                 # installed without examples
+            self.basic._check_dir()      # SD card chosen but not there: try next time
+            try:
+                os.mkdir(self.basic.dir)
+            except OSError:
+                pass
+            added = 0
+            for name in STARTERS:
+                src = "%s/%s.bas" % (source, name)
+                dst = "%s/%s.bas" % (self.basic.dir, name)
+                try:
+                    os.stat(src)
+                except OSError:
+                    continue
+                try:
+                    os.stat(dst)
+                    continue             # never replace a program
+                except OSError:
+                    pass
+                with open(src) as f:
+                    text = f.read()
+                with open(dst, "w") as f:
+                    f.write(text)
+                added += 1
+            store.set(STARTERS_DONE, True)
+            store.save()
+            return added
+        except Exception as e:           # never stop the app starting
+            print("basic: examples:", repr(e))
+            return 0
 
     # ---- the SETTINGS menu -----------------------------------------------
 
@@ -120,7 +177,8 @@ class BasicApp(app.App):
 
     def close_settings(self):
         b = self.badge
-        lines, scroll, cols, self.typed, b.shapes, b.pen, turtle = self.saved
+        lines, scroll, cols, typed, b.shapes, b.pen, turtle = self.saved
+        self._set_typed(typed)
         b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden = turtle
         self.term.lines = lines
         self.term.scroll = scroll if cols == self.term.cols else 0   # re-wrapped: bottom
@@ -158,25 +216,30 @@ class BasicApp(app.App):
             b.soundpins(*[int(p) for p in value.split(",")])
         elif name == "files":
             path = setup_menu.folder(value)
-            if path.startswith("/sdcard/"):
-                import os
-                try:
-                    os.stat("/sdcard")
-                except OSError:
-                    raise BasicError("NO SD CARD")
+            if path == SD_DIR and not sd_mounted():
+                raise BasicError("NO SD CARD")
             self.basic.dir = path
         elif name == "speed":
             b.start_speed = b.speed = value
+        elif name == "cursor":
+            self.cursor = value
         elif name == "test":
             b.tone(523, 150)
 
+    def _set_typed(self, text):
+        self.typed = text
+        self.pos = len(text)
+
     def _key(self, name):
         basic = self.basic
+        self.blink_from = time.ticks_ms()        # show the cursor while typing
+        self.blink = 0
         if name == "ESCAPE":
             if basic.running:
                 basic.brk()
             basic.auto = None
-            self.typed = ""
+            basic.pending = None
+            self._set_typed("")
             return
         if basic.running and basic.waiting is None:
             if name == "SPACE":      # keys are for INKEY$ while running
@@ -185,16 +248,23 @@ class BasicApp(app.App):
                 self.keys.append(name)
             return
         if name == "ENTER":
-            text, self.typed = self.typed, ""
+            text = self.typed
+            self._set_typed("")
             self.term.write((text if basic.waiting else "> " + text) + "\n")
             if basic.waiting is None and text:
                 self.last = text
             basic.enter(text)
-            self.typed = basic.prefill()
+            self._set_typed(basic.prefill())
         elif name == "BACKSPACE":
-            self.typed = self.typed[:-1]
+            if self.pos:
+                self.typed = self.typed[:self.pos - 1] + self.typed[self.pos:]
+                self.pos -= 1
+        elif name == "LEFT":
+            self.pos = max(0, self.pos - 1)
+        elif name == "RIGHT":
+            self.pos = min(len(self.typed), self.pos + 1)
         elif name == "UP":
-            self.typed = self.last
+            self._set_typed(self.last)
         elif name == "SPACE":
             self._type(" ")
         elif len(name) == 1:
@@ -202,8 +272,37 @@ class BasicApp(app.App):
 
     def _type(self, c):
         if len(self.typed) < MAX_TYPED:
-            self.typed += c
+            self.typed = self.typed[:self.pos] + c + self.typed[self.pos:]
+            self.pos += 1
             self.term.scroll = 0
+
+    def _leave_menu(self):
+        """Off the start screen to the prompt: the screen from before a
+        re-offer comes back; at the first start, a READY screen."""
+        self.menu = None
+        if self.menu_saved:
+            self.term.lines, self.term.scroll, typed, pos = self.menu_saved
+            self.menu_saved = None
+            self._set_typed(typed)
+            self.pos = pos
+        else:
+            self.term.clear()
+            self.term.write("READY\n")
+
+    def _pushed(self, event):
+        """Opened again from the launcher: offer the autorun program again,
+        unless a program is running or a menu is already up."""
+        if event.app is not self or self.menu or self.setup or self.basic.running:
+            return
+        name = self.basic.autorun_name()
+        if not name:
+            return
+        self.menu_saved = (self.term.lines[:], self.term.scroll, self.typed, self.pos)
+        self.menu = name
+        self._set_typed("")
+        self.term.write("\nENTER: RUN\n %s\nESC: PROMPT\n" % name)
+        self.term.scroll = 0
+        self.badge.dirty = True
 
     def _popped(self, event):
         if event.app is self:
@@ -234,6 +333,10 @@ class BasicApp(app.App):
         self.idle += delta
         dirty, self.badge.dirty = self.badge.dirty, False
         dirty = dirty or self.badge.anim is not None
+        blink = (time.ticks_diff(time.ticks_ms(), self.blink_from) // BLINK_MS) % 2
+        if blink != self.blink:
+            self.blink = blink
+            dirty = dirty or self._prompt()
         if dirty or self.idle >= REDRAW_MS:
             self.idle = 0
             return True
@@ -274,19 +377,40 @@ class BasicApp(app.App):
                 ctx.arc(shape[2], shape[3], shape[4], 0, 6.2832, False).stroke()
         if self.badge.turtle and not self.badge.hidden:
             self._draw_turtle(ctx, tx, ty, heading)
-        _, font_size, step, _, rows = self.font
+        _, font_size, step, cols, rows = self.font
         ctx.font_size = font_size
-        ctx.text_align = ctx.LEFT
+        ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
-        basic = self.basic
-        prompt = not self.menu and (
-            not basic.running or basic.waiting is not None)
+        prompt = self._prompt()
         top = -(rows - 1) * step / 2
-        for i, row in enumerate(self.term.view(self.typed, prompt)):
-            ctx.move_to(-80, top + i * step).text(row)
+        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
+        view = self.term.view(self.typed, prompt, self.pos)
+        for i, row in enumerate(view):
+            y = top + i * step
+            for c, ch in enumerate(row):
+                if ch != " ":
+                    ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
+        if self.term.cursor_at and not self.blink:
+            r, c = self.term.cursor_at
+            row = view[r]
+            ch = row[c] if c < len(row) else " "
+            x = TEXT_LEFT + c * cell
+            y = top + r * step
+            if self.cursor == "BLOCK":
+                ctx.rectangle(x, y - font_size / 2, cell, font_size).fill()
+                if ch != " ":                                # the letter shows through
+                    ctx.rgb(0, 0, 0).move_to(x + cell / 2, y).text(ch)
+            else:
+                ctx.rectangle(x, y + font_size * 0.4, cell, 2).fill()
         ctx.restore()
         self.draw_overlays(ctx)
+
+    def _prompt(self):
+        """Is the line being typed on screen?"""
+        basic = self.basic
+        return not self.menu and not self.setup and (
+            not basic.running or basic.waiting is not None)
 
     def _draw_setup(self, ctx):
         menu = self.setup

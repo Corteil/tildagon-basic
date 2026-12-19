@@ -21,35 +21,43 @@ For the example programs, see [Examples](#examples).
 |---|---|
 | ENTER | Run the line, or store it if it starts with a number |
 | UP | Recall the last command |
+| LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
 | ESC | Stop a program |
 | Badge F | Stop a program; press again to leave |
 | Badge A / D, or joystick up / down | Scroll the screen |
 
-A line number on its own deletes that line.
+A line number on its own deletes that line. `EDIT 20` puts line 20 on the
+prompt to change; ENTER stores it, ESC leaves it as it was.
 
 ## Saving and loading
 
     SAVE MYGAME      saves the program in memory as MYGAME.bas
-    DIR              lists the saved programs
+    DIR              lists the saved programs (DIR SD or DIR FLASH for one place)
     LOAD MYGAME      loads one (replaces the program in memory)
     RUN              runs it
     LIST             shows its lines
     DELETE MYGAME    removes the saved file (the program in memory stays)
     NEW              clears the program in memory
 
-Programs go in `/basic` (outside the app folder, so updates keep them), or
-`/sdcard/basic` if SETTINGS > FILES says SD CARD.
+Programs go on the SD card (`/sdcard/basic`, or `/sdcard_1/basic` with the
+dual micro-SD hexpansion) whenever one is in, and on the badge (`/basic`)
+otherwise. Both are outside the app folder, so updates keep
+them. SETTINGS > FILES can fix them to one place instead. To reach the other
+place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
+`DELETE FLASH:OLD`.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
-`AUTORUN MYGAME` offers to run it each time the app starts.
+`AUTORUN MYGAME` offers to run it each time you open the app. It remembers where
+the program is (or say `AUTORUN SD:MYGAME` / `AUTORUN FLASH:MYGAME`), and the
+choice is kept on flash, so it works whether or not a card is in.
 
 ## Language
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
-`LOAD name`, `DIR`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
-`AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
+`LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
+`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
-After `AUTORUN name`, the app starts with a screen offering to run that
+After `AUTORUN name`, opening the app shows a screen offering to run that
 program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
@@ -141,21 +149,26 @@ Whatever was on the screen comes back when you leave.
 |---|---|---|
 | FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
+| FONT | CURSOR | LINE or BLOCK; it flashes, and stays on while you type |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| FILES | SAVE TO | AUTO (SD card if one is in, else flash), FLASH (`/basic`) or SD CARD (`/sdcard/basic`) |
 | TURTLE | SPEED | 0 to 10, the speed each program starts with |
 
 The badge has one typeface built in, so FONT sets size and colour. A port with
 the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
 and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
-program change the sound until you leave the app. With SD CARD chosen and no
-card in, `SAVE`, `LOAD`, `DIR` and `DELETE` say `?NO SD CARD`. The SD card
-appears about 20 seconds after the badge starts, so an `AUTORUN` program on
-it is not offered if the app opens before then.
+program change the sound until you leave the app. AUTO (the usual) decides
+each time you save, load or list, so programs on the badge are not shown while
+a card is in. With SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR` and
+`DELETE` say `?NO SD CARD`. The SD card appears about 20 seconds after the
+badge starts, so before then AUTO uses the badge; an `AUTORUN` program on the
+card is still offered, and says `?NO SD CARD` if the card isn't in yet.
 
 ## Examples
 
-`examples/` holds programs to try. Copy them to `/basic` on the badge:
+`examples/` holds programs to try. The first time TildaBASIC starts, it copies
+HELLO, GUESS, RAINBOW, FLOWER and ADVENTURE into your programs folder (once
+only, and never over a program of the same name). To add the rest by hand:
 
     mpremote fs mkdir :/basic
     mpremote fs cp examples/*.bas :/basic/

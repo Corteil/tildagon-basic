@@ -114,7 +114,7 @@ module("system.patterndisplay")
 module("system.patterndisplay.events", PatternDisable=type("Off", (), {}),
        PatternEnable=type("On", (), {}))
 module("system.scheduler", scheduler=types.SimpleNamespace(apps=[]))
-module("system.scheduler.events", RequestForegroundPopEvent=Ev)
+module("system.scheduler.events", RequestForegroundPopEvent=Ev, RequestForegroundPushEvent=Ev)
 module("system.capabilities")
 module("system.capabilities.utils",
        get_running_apps_by_capability=lambda c: devices if "neopixels" in c else [])
@@ -251,7 +251,7 @@ def test_delete():
     a.term.clear()
     for row in ("DIR", "DELETE GONE", "DELETE ../KEEP", "DELETE"):
         a.basic.enter(row)
-    assert out(a) == "KEEP\n?NOT FOUND\n?BAD NAME\n?BAD NAME", out(a)
+    assert out(a) == "FLASH:\nKEEP\n?NOT FOUND\n?BAD NAME\n?BAD NAME", out(a)
     a.basic.enter("AUTORUN KEEP")
     a.basic.enter("SAVE OTHER")
     a.basic.enter("DELETE OTHER")
@@ -342,7 +342,7 @@ def test_speed_does_not_block():
     for _ in range(50):                                 # 50 frames, each one quick
         t0 = now[0]
         a.update(10)
-        assert now[0] - t0 < 5, "update held the badge"
+        assert now[0] - t0 < 8, "update held the badge"     # fake clock: +1 a read
         now[0] += 10
     assert a.basic.running and a.basic.wake is not None and a.basic.pc == 2
     assert len(calls) <= 51                             # one look per frame, no spinning
@@ -416,6 +416,98 @@ def test_limits():
     finally:
         tbb.tokenize = real
     assert out(a) == "?OUT OF MEMORY" and not a.basic.running, out(a)
+
+
+def test_edit_and_cursor():
+    a = new()
+    a.basic.enter('20 PRINT "HELO"')
+    for c in "EDIT 20":
+        a._key("SPACE" if c == " " else c)
+    a._key("ENTER")
+    assert a.typed == '20 PRINT "HELO"' and a.pos == len(a.typed)
+    a._key("LEFT")
+    a._key("LEFT")                               # cursor before the O
+    a._key("L")                                  # typed in the middle
+    assert a.typed == '20 PRINT "HELLO"' and a.pos == 14
+    a._key("LEFT")
+    a._key("LEFT")                               # cursor just after the E
+    a._key("BACKSPACE")                          # deletes the E before the cursor
+    assert a.typed == '20 PRINT "HLLO"' and a.pos == 11
+    for _ in range(30):
+        a._key("RIGHT")                          # stops at the end
+    assert a.pos == len(a.typed)
+    a._key("ENTER")
+    assert a.basic.program[20] == 'PRINT "HLLO"'
+    a.term.clear()
+    a.basic.enter("EDIT 99")
+    assert out(a) == "?NO LINE 99"
+    a.basic.enter("EDIT 20")
+    a._set_typed(a.basic.prefill())
+    a._key("ESCAPE")                             # ESC: line left as it was
+    assert a.typed == "" and a.basic.program[20] == 'PRINT "HLLO"'
+
+    # where the cursor shows, including on a wrapped line
+    t = a.term
+    t.clear()
+    t.write("> X\n")
+    rows = t.view("ABCDEFGHIJKLMNOPQRSTUV", True, 20)       # 18 columns: wraps
+    assert rows[-2:] == ["ABCDEFGHIJKLMNOPQR", "STUV "] and t.cursor_at == (len(rows) - 1, 2)
+    t.view("AB", True)
+    assert t.cursor_at[1] == 2                              # at the end by default
+    t.view("AB", False)
+    assert t.cursor_at is None                              # not at a prompt
+
+
+def test_cursor_flash():
+    a = new()
+    a.update(10)
+    assert a.blink == 0
+    now[0] += 600                                # half a second on: hidden
+    assert a.update(10) and a.blink == 1
+    a.draw(Ctx())
+    a._key("A")                                  # typing shows it again
+    assert a.blink == 0
+    a.cursor = "BLOCK"
+    a.draw(Ctx())
+    a.basic.enter("10 GOTO 10")
+    a.basic.enter("RUN")
+    a.update(10)
+    now[0] += 600
+    a.update(10)
+    assert not a._prompt()                       # running: no cursor to flash
+
+
+def test_monospaced():
+    a = new()
+    a.term.clear()
+    a.basic.enter('PRINT "IWIW"')
+    finish(a)
+    a._set_typed("MI")
+    a.pos = 1                                    # cursor on the I
+    a.cursor = "BLOCK"
+    a.blink = 0
+    d = DrawLog()
+    a.draw(d)
+    cols = a.font[3]
+    cell = 160 / cols
+    rows = {}
+    for x, y, ch in d.texts:
+        rows.setdefault(y, []).append((x, ch))
+    by_text = {"".join(ch for _x, ch in sorted(r)): sorted(r) for r in rows.values()}
+    row = by_text["IWIW"]
+    xs = [x for x, _ch in row]
+    assert all(abs((xs[k + 1] - xs[k]) - cell) < 1e-9 for k in range(3)), xs
+    assert abs(xs[0] - (-80 + cell / 2)) < 1e-9          # first column centred in its cell
+    block = [r for r in d.rects if r[2] == cell]
+    assert len(block) == 1                                 # one cell wide, whatever the letter
+    typed = [r for k, r in by_text.items() if k.startswith("M")][0]   # the line being typed
+    m_x = [x for x, ch in typed if ch == "M"][0]
+    assert abs(block[0][0] - (m_x + cell / 2)) < 1e-9    # the cell after M: on the I
+    a.cursor = "LINE"
+    a._set_typed("W")
+    d = DrawLog()
+    a.draw(d)
+    assert [r for r in d.rects if r[3] == 2][0][2] == cell
 
 
 def test_wait():
@@ -513,15 +605,65 @@ def test_start_screen():
     assert out(b) == "HI", out(b)
     c._choose(Btn("ESCAPE", "Keyboard"))
     assert c.menu is None and out(c) == "READY" and not c.basic.program
+
+    # opened again from the launcher: offered every time
+    pushed = types.SimpleNamespace(app=a)
+    a.basic.enter("AUTORUN GAME")
+    a.term.clear()
+    a.term.write("MY WORK\n")
+    a._set_typed("10 REM")
+    a.pos = 3
+    a._pushed(pushed)
+    assert a.menu == "GAME" and "ENTER: RUN" in out(a) and a.typed == ""
+    a._choose(Btn("ESCAPE", "Keyboard"))                  # ESC: screen as it was
+    assert a.menu is None and out(a) == "MY WORK" and a.typed == "10 REM" and a.pos == 3
+    a._pushed(pushed)
+    a._choose(Btn("X", "Keyboard"))                       # typing: back, with the letter
+    assert out(a) == "MY WORK" and a.typed == "10 XREM"
+    a._pushed(pushed)
+    a._choose(Btn("ENTER", "Keyboard"))                   # ENTER: runs it
+    finish(a)
+    assert out(a) == "HI", out(a)
+    a.basic.enter("10 GOTO 10")
+    a.basic.enter("RUN")
+    a._pushed(pushed)
+    assert a.menu is None                                  # running: left alone
+    a.basic.brk()
+    a._pushed(types.SimpleNamespace(app=b))                # another app: nothing
+    assert a.menu is None
     a.basic.enter("AUTORUN OFF")
     assert a.basic.autorun_name() is None
+    a._pushed(pushed)
+    assert a.menu is None                                  # no autorun: nothing
 
 
 class Ctx:
-    LEFT = MIDDLE = 0
+    LEFT = MIDDLE = CENTER = 0
 
     def __getattr__(self, name):
         return lambda *args: self
+
+
+class DrawLog(Ctx):
+    """Records where each character and rectangle is drawn."""
+
+    def __init__(self):
+        self.texts, self.rects, self.at = [], [], (0, 0)
+
+    def move_to(self, x, y):
+        self.at = (x, y)
+        return self
+
+    def text(self, s):
+        self.texts.append((self.at[0], self.at[1], s))
+        return self
+
+    def rectangle(self, x, y, w, h):
+        self.rects.append((x, y, w, h))
+        return self
+
+    def text_width(self, s):
+        return 8.0 * len(s)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 
 | To | Do this |
 |---|---|
-| Change a line | Type it again with the same number |
+| Change a line | `EDIT 20` puts line 20 on the prompt; change it and press ENTER |
+| Move along the line | LEFT and RIGHT; typing goes in at the cursor |
 | Delete a line | Type its number alone |
 | See the program | `LIST` |
 | Repeat your last command | UP |
@@ -217,7 +218,9 @@ Change the ring colour by tilting the badge:
 
 `AUTO` types line numbers for you, starting at 10 in steps of 10. `AUTO 100,5` starts at 100 in steps of 5. Press ENTER on a bare number, or ESC, to finish.
 
-`AUTORUN GAME` adds a choice to the start screen for the saved program `GAME`. Press ENTER (or badge C) to run it, or ESC (or badge F) for the prompt. `AUTORUN OFF` removes it.
+`AUTORUN GAME` offers the saved program `GAME` each time you open the app (unless a program is running). Press ENTER (or badge C) to run it, or ESC (or badge F) to go back to the prompt with your screen as you left it. `AUTORUN OFF` removes it.
+
+It remembers where `GAME` is, the SD card or flash. `AUTORUN SD:GAME` or `AUTORUN FLASH:GAME` picks the place yourself. If the program is on the card and the card isn't in, ENTER says `?NO SD CARD`.
 
 ## Saving and errors
 
@@ -225,13 +228,21 @@ Change the ring colour by tilting the badge:
     DIR
     LOAD GAME
     DELETE GAME
+    DIR FLASH
+    LOAD FLASH:OLDGAME
 
 `SAVE` replaces a file with the same name without asking, and `DELETE` removes
 one without asking. `DELETE` leaves the program in memory alone; `NEW` clears that.
 
-Programs are saved on the badge, or on an SD card if you choose that in
-`SETTINGS`. With no card in, `SAVE`, `LOAD`, `DIR` and `DELETE` say
-`?NO SD CARD`. The card appears about 20 seconds after the badge starts.
+Programs are saved on the SD card whenever one is in, and on the badge
+otherwise, so `DIR` shows the card's programs while it is in. The card appears
+about 20 seconds after the badge starts. `SETTINGS` can fix programs to the
+badge or the card; with SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR`
+and `DELETE` say `?NO SD CARD`.
+
+`DIR` says which place it is showing. `DIR SD` and `DIR FLASH` list one place,
+and `SD:` or `FLASH:` before a name reaches the other one: `LOAD FLASH:OLDGAME`
+loads a program saved on the badge while a card is in.
 
 Programs can be up to 2000 lines. If the badge runs out of room, you see
 `?OUT OF MEMORY`.
@@ -248,16 +259,17 @@ the screen you were on comes back.
 |---|---|---|
 | FONT | SIZE | SMALL, MEDIUM or LARGE text |
 | FONT | COLOUR | GREEN, AMBER, WHITE or CYAN |
+| FONT | CURSOR | A flashing LINE or BLOCK |
 | SOUND | VOLUME, PORT, PINS | The same as `VOLUME`, `SOUNDPORT` and `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | BADGE or SD CARD |
+| FILES | SAVE TO | AUTO (the SD card if one is in), FLASH or SD CARD |
 | TURTLE | SPEED | The turtle speed each program starts with |
 
 The badge remembers these each time TildaBASIC starts.
 
 ## Example programs
 
-If the examples have been copied to the badge, `DIR` lists them. Load one and
-run it:
+The first time TildaBASIC starts, it adds HELLO, GUESS, RAINBOW, FLOWER and
+ADVENTURE to your programs, and `DIR` lists them. Load one and run it:
 
     LOAD ADVENTURE
     RUN
@@ -274,6 +286,8 @@ run it:
 | `TUNE` | Twinkle Twinkle Little Star, with the LEDs |
 | `ADVENTURE` | *Lights Out*, a small text adventure. Type HELP |
 
+The others are in the `examples` folder of the TildaBASIC repo.
+
 `LIST` shows how any of them work.
 
 ## Glossary
@@ -289,12 +303,13 @@ Type these at the prompt, not inside a program.
 | `RUN` | Runs the program from the first line, with variables cleared |
 | `LIST [n[-m]]` | Shows the program, one line, or a range of lines |
 | `NEW` | Erases the program, variables and screen |
-| `SAVE name` | Saves the program |
+| `EDIT n` | Puts line n on the prompt to change. ESC leaves it as it was |
+| `SAVE name` | Saves the program. `SD:name` or `FLASH:name` picks the place |
 | `LOAD name` | Loads a saved program, replacing the current one |
-| `DIR` | Lists saved programs |
+| `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |
 | `DELETE name` | Deletes a saved program |
 | `AUTO [start[,step]]` | Types line numbers for you. ENTER on a bare number, or ESC, ends it |
-| `AUTORUN name` | Offers to run that saved program on the start screen |
+| `AUTORUN [SD:\|FLASH:]name` | Offers to run that saved program on the start screen |
 | `AUTORUN OFF` | Removes the start screen choice |
 | `HELP` | Shows the commands |
 | `SETTINGS` | Opens the settings menu |
