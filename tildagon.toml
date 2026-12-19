@@ -10,7 +10,7 @@ author = "Corteil"
 license = "MIT"
 url = "https://github.com/Corteil/tildagon-basic"
 description = "TildaBASIC: BASIC typed on the Keebdexpansion, with LEDs, sound and graphics."
-version = "1"
+version = "0.1.0"
 
 [[metadata.capabilities]]
 required = false
