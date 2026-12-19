@@ -133,6 +133,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 | `GUESS` | `RND`, `IF .. THEN`, a guessing game |
 | `RAINBOW` | `LED` and `SIN`: colours round the ring (ESC stops) |
 | `SPIRAL` | Turtle drawing in changing colours |
+| `FLOWER` | `SPEED` and `HIDETURTLE`: one petal slowly, then the rest at once |
 | `STAR` | `CIRCLE`, `LINE` and a `GOSUB` |
 | `TILT` | `TILTX`/`TILTY` and `BUZZ`: roll a ball (ESC stops) |
 | `TUNE` | `NOTE` and the ring: Twinkle Twinkle Little Star |
