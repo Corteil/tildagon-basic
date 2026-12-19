@@ -510,6 +510,69 @@ def test_monospaced():
     assert [r for r in d.rects if r[3] == 2][0][2] == cell
 
 
+def prog(lines):
+    a = new()
+    for line in lines:
+        a.basic.enter(line)
+    a.term.clear()
+    a.basic.enter("RUN")
+    finish(a)
+    return a
+
+
+def test_tab_spc():
+    a = prog(['10 PRINT "A";TAB(5);"B"', '20 PRINT SPC(3);"C"',
+              '30 PRINT "ABCDEFG";TAB(2);"D"', '40 PRINT TAB(4)', '50 PRINT "E"'])
+    assert out(a) == "A    B\n   C\nABCDEFG\n  D\n    \nE", repr(out(a))
+    a = prog(["10 PRINT TAB(-1)"])
+    assert "BAD TAB" in out(a)
+    a = prog(["10 X = TAB(3)"])
+    assert "SYNTAX ERROR" in out(a)                     # only in PRINT
+
+
+def test_renum():
+    a = new()
+    for line in ['5 REM GOTO 7', '7 IF X THEN 30 ELSE 12', '12 GOSUB 30 : RESTORE 31',
+                 '30 PRINT "GOTO 7" : GOTO 999', '31 DATA 1']:
+        a.basic.enter(line)
+    a.term.clear()
+    a.basic.enter("RENUM")
+    assert out(a) == "RENUMBERED"
+    assert a.basic.listing() == ['10 REM GOTO 7', '20 IF X THEN 40 ELSE 30',
+                                 '30 GOSUB 40 : RESTORE 50',
+                                 '40 PRINT "GOTO 7" : GOTO 999', '50 DATA 1'], a.basic.listing()
+    a.basic.enter("RENUM 100, 5")
+    assert sorted(a.basic.program) == [100, 105, 110, 115, 120]
+    assert a.basic.program[105] == "IF X THEN 115 ELSE 110"
+    a.term.clear()
+    a.basic.enter("RENUM 99990, 10")
+    assert out(a) == "?BAD RENUM" and 100 in a.basic.program
+
+
+def test_procs():
+    a = prog(['10 PROC HELLO', '20 PROC HELLO', '30 END',
+              '40 DEF PROC HELLO', '50 PRINT "HI"', '60 ENDPROC'])
+    assert out(a) == "HI\nHI", repr(out(a))
+    a = prog(['10 DEF PROC A : PRINT "A" : PROC B : ENDPROC',      # one line, nested
+              '20 DEF PROC B', '30 PRINT "B"', '40 ENDPROC',
+              '50 PROC A', '60 PRINT "END"'])
+    assert out(a) == "A\nB\nEND", repr(out(a))                     # DEFs are gone round
+    a = prog(['10 PROC NOPE'])
+    assert "NO PROC NOPE" in out(a)
+    a = prog(['10 ENDPROC'])
+    assert "ENDPROC WITHOUT PROC" in out(a)
+    a = prog(['10 GOSUB 30', '20 END', '30 ENDPROC'])
+    assert "ENDPROC WITHOUT PROC" in out(a)
+    a = prog(['10 DEF PROC X', '20 PRINT 1'])
+    assert "NO ENDPROC" in out(a)
+    a = prog(['10 DEF PROC X : ENDPROC', '20 DEF PROC X : ENDPROC'])
+    assert "TWICE" in out(a)
+    a = prog(['10 DEF PROC R', '20 PROC R', '30 ENDPROC', '40 PROC R'])
+    assert "PROC TOO DEEP IN 20" in out(a)
+    a = prog(['10 DEF X', '20 END'])
+    assert "BAD DEF" in out(a)
+
+
 def test_wait():
     a = new()
     a.basic.enter("10 WAIT 500 : PRINT 1")

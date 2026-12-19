@@ -54,15 +54,22 @@ choice is kept on flash, so it works whether or not a card is in.
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
-`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `SETTINGS`.
+`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `RENUM [start[,step]]`,
+`SETTINGS`.
+
+`RENUM` numbers the lines 10, 20, 30... (or from `start` in steps of `step`)
+and changes the numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE` and `RESTORE`
+to match. A worked-out jump such as `GOTO 100 + R * 10` is left as it is.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, opening the app shows a screen offering to run that
 program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
-`GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`,
-`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`.
+`GOSUB`, `RETURN`, `DEF PROC name` .. `ENDPROC`, `PROC name`,
+`FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`, `RESTORE [line]`,
+`WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`. In `PRINT`, `TAB(n)` moves to
+column n (0 is the left edge) and `SPC(n)` prints n spaces.
 Separate statements with `:`. `GOTO` and `GOSUB` take an expression
 (`GOTO 100 + R * 10`).
 
@@ -147,7 +154,7 @@ Whatever was on the screen comes back when you leave.
 
 | Page | Setting | Choices |
 |---|---|---|
-| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
+| FONT | SIZE | SMALL (21 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
 | FONT | CURSOR | LINE or BLOCK; it flashes, and stays on while you type |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |

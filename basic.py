@@ -206,12 +206,55 @@ TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL",
                   "INSTR", "UPPER$", "LOWER$")
 STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
-              "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE")
+              "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE",
+              "DEF", "PROC", "ENDPROC")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT")
+            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM")
+PRINT_ONLY = ("TAB", "SPC")
+LINE_REFS = ("GOTO", "GOSUB", "THEN", "ELSE", "RESTORE")    # words RENUM follows
+MAX_DEPTH = 50                   # GOSUBs and PROCs waiting to return
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
-               + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
+               + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS + PRINT_ONLY
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
+
+
+def renumber_refs(text, new):
+    """Line numbers after GOTO, GOSUB, THEN, ELSE and RESTORE in a line's
+    source, mapped through `new` (old -> new). Strings and REM are left alone;
+    numbers with no line stay as they are."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j = text.find('"', i + 1)
+            j = n if j < 0 else j + 1
+            out.append(text[i:j])
+            i = j
+        elif is_alpha(c):
+            j = i
+            while j < n and (is_alpha(text[j]) or text[j] in DIGITS or text[j] in "_$"):
+                j += 1
+            word = text[i:j].upper()
+            out.append(text[i:j])
+            i = j
+            if word == "REM":
+                out.append(text[i:])
+                break
+            if word in LINE_REFS:
+                while i < n and text[i] == " ":
+                    out.append(" ")
+                    i += 1
+                j = i
+                while j < n and text[j] in DIGITS:
+                    j += 1
+                if j > i:
+                    old = int(text[i:j])
+                    out.append(str(new.get(old, old)))
+                    i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 SEMITONES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
@@ -281,7 +324,9 @@ class Interpreter:
         self.code = code         # [(line number or None, tokens)]
         self.index = index       # line number -> position in code
         self.pc = 0
-        self.gosubs = []
+        self.gosubs = []         # where RETURN and ENDPROC go back to
+        self.procs = {}          # PROC name -> position of its first statement
+        self.proc_end = {}       # position of a DEF PROC -> just after its ENDPROC
         self.fors = []           # [name, limit, step, position after FOR]
         self.wake = None
         self.data = []           # every DATA item, in line order
@@ -485,10 +530,20 @@ class Interpreter:
             for f in names:
                 if f.endswith(".bas"):
                     self.host.out(f[:-4] + "\n")
+        elif cmd == "RENUM":
+            start, step = 10, 10
+            if not line.done():
+                start = self._int(line)
+                if line.accept(","):
+                    step = self._int(line)
+            self._end_of(line)
+            self.renum(start, step)
+            self.host.out("RENUMBERED\n")
         elif cmd == "HELP":
             self.host.out("RUN LIST NEW DIR\n"
                           "SAVE LOAD DELETE\n"
-                          "AUTO AUTORUN\nEDIT SETTINGS\n"
+                          "AUTO AUTORUN\nEDIT RENUM\n"
+                          "SETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
     def _filename(self, text, places=True):
@@ -583,12 +638,44 @@ class Interpreter:
             code.extend((n, s) for s in split_statements(tokenize(self.program[n])))
         self.vars, self.arrays = {}, {}
         self._reset(code, index)
+        self._find_procs()
         for n, tokens in code:
             if tokens[0] == ("id", "DATA"):
                 self.data_at.append((n, len(self.data)))
                 self.data.extend(self._data_items(tokens[1:], n))
         self.host.start()
         self.running = True
+
+    def _find_procs(self):
+        """DEF PROC name ... ENDPROC: where each starts, and where running
+        into a DEF carries on (after its ENDPROC)."""
+        start = None
+        for pos, (n, tokens) in enumerate(self.code):
+            if tokens[0] == ("id", "DEF"):
+                if (len(tokens) != 3 or tokens[1] != ("id", "PROC") or tokens[2][0] != "id"
+                        or tokens[2][1] in RESERVED):
+                    raise BasicError("BAD DEF IN %d" % n)
+                if start is not None:
+                    raise BasicError("DEF INSIDE DEF IN %d" % n)
+                name = tokens[2][1]
+                if name in self.procs:
+                    raise BasicError("PROC %s TWICE" % name)
+                self.procs[name] = pos + 1
+                start = pos
+            elif tokens[0] == ("id", "ENDPROC") and start is not None:
+                self.proc_end[start] = pos + 1
+                start = None
+        if start is not None:
+            raise BasicError("NO ENDPROC FOR DEF IN %d" % self.code[start][0])
+
+    def renum(self, start=10, step=10):
+        """Number the lines start, start+step, ... and change GOTO, GOSUB,
+        THEN, ELSE and RESTORE to match."""
+        old = sorted(self.program)
+        if step < 1 or start < 1 or start + step * (len(old) - 1) >= 100000:
+            raise BasicError("BAD RENUM")
+        new = {o: start + k * step for k, o in enumerate(old)}
+        self.program = {new[o]: renumber_refs(self.program[o], new) for o in old}
 
     def _data_items(self, tokens, n):
         """DATA "TEXT", 12, -3.5: quoted text and numbers, split by commas."""
@@ -774,14 +861,29 @@ class Interpreter:
             target = self._int(line)
             self._end_of(line)
             if word == "GOSUB":
-                if len(self.gosubs) >= 50:
+                if len(self.gosubs) >= MAX_DEPTH:
                     raise BasicError("GOSUB TOO DEEP")
-                self.gosubs.append(self.pc)
+                self.gosubs.append(("G", self.pc))
             self._jump(target)
         elif word == "RETURN":
-            if not self.gosubs:
+            if not self.gosubs or self.gosubs[-1][0] != "G":
                 raise BasicError("RETURN WITHOUT GOSUB")
-            self.pc = self.gosubs.pop()
+            self.pc = self.gosubs.pop()[1]
+        elif word == "PROC":
+            name = self._name(line)
+            self._end_of(line)
+            if name not in self.procs:
+                raise BasicError("NO PROC " + name)
+            if len(self.gosubs) >= MAX_DEPTH:
+                raise BasicError("PROC TOO DEEP")
+            self.gosubs.append(("P", self.pc))
+            self.pc = self.procs[name]
+        elif word == "ENDPROC":
+            if not self.gosubs or self.gosubs[-1][0] != "P":
+                raise BasicError("ENDPROC WITHOUT PROC")
+            self.pc = self.gosubs.pop()[1]
+        elif word == "DEF":            # ran into a DEF PROC: go round it
+            self.pc = self.proc_end[self.pc - 1]
         elif word in ("END", "STOP"):
             self.stop()
         elif word == "INPUT":
@@ -904,6 +1006,7 @@ class Interpreter:
 
     def _print(self, line):
         out, newline = "", True
+        column = getattr(self.host, "column", lambda: 0)
         while not line.done():
             newline = True
             if line.accept(";"):
@@ -911,6 +1014,19 @@ class Interpreter:
             elif line.accept(","):
                 out += "  "
                 newline = False
+            elif line.peek() in (("id", "TAB"), ("id", "SPC")):
+                word = line.take()[1]
+                n = int(num(self._args(line, 1, True)[0]))
+                if not 0 <= n <= MAX_TEXT:
+                    raise BasicError("BAD " + word)
+                if word == "SPC":
+                    out += " " * n
+                else:                          # TAB: to column n (0 = the left)
+                    at = column() + len(out)
+                    if at > n:
+                        self.host.out(out + "\n")
+                        out, at = "", column()
+                    out += " " * (n - at)
             else:
                 out += fmt(self._expr(line))
         self.host.out(out + ("\n" if newline else ""))

@@ -73,6 +73,10 @@ class Badge:
         self.term.write(text)
         self.dirty = True
 
+    def column(self):
+        """Where the next character goes on its screen row (for TAB)."""
+        return len(self.term.lines[-1]) % self.term.cols
+
     def ticks_after(self, ms):
         return time.ticks_add(time.ticks_ms(), ms)
 
