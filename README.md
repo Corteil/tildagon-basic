@@ -1,6 +1,6 @@
-# Tiny BASIC for the Tildagon
+# TildaBASIC
 
-BASIC on the EMF badge, typed on the Keebdexpansion keyboard.
+A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
 
 ## Install
 
@@ -21,6 +21,17 @@ The keyboard needs its own driver running (it installs itself when plugged in).
 | Badge A / D, or joystick up / down | Scroll the screen |
 
 A line number on its own deletes that line.
+
+## Saving and loading
+
+    SAVE MYGAME      saves the program in memory as /basic/MYGAME.bas
+    DIR              lists the saved programs
+    LOAD MYGAME      loads one (replaces the program in memory)
+    RUN              runs it
+    LIST             shows its lines
+
+Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
+`AUTORUN MYGAME` offers to run it each time the app starts.
 
 ## Language
 

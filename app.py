@@ -1,4 +1,4 @@
-"""Tiny BASIC for the Tildagon, typed on the Keebdexpansion."""
+"""TildaBASIC: a tiny BASIC for the Tildagon, typed on the Keebdexpansion."""
 import asyncio
 import math
 import time

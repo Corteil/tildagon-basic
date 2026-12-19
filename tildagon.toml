@@ -1,5 +1,5 @@
 [app]
-name = "Tiny BASIC"
+name = "TildaBASIC"
 category = "Apps"
 
 [entry]
@@ -9,7 +9,7 @@ class = "BasicApp"
 author = "Corteil"
 license = "MIT"
 url = "https://github.com/Corteil/tildagon-basic"
-description = "Tiny BASIC typed on the Keebdexpansion, with LEDs, sound and graphics."
+description = "TildaBASIC: BASIC typed on the Keebdexpansion, with LEDs, sound and graphics."
 version = "1"
 
 [[metadata.capabilities]]
