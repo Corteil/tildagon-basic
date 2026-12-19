@@ -10,7 +10,7 @@ author = "Corteil"
 license = "MIT"
 url = "https://github.com/Corteil/tildagon-basic"
 description = "Code like it's the 80s again on your badge, requires the Keebdexpansion"
-version = "0.1.0"
+version = "0.2.0"
 
 [[metadata.capabilities]]
 required = false
