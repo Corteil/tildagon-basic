@@ -114,7 +114,7 @@ module("system.patterndisplay")
 module("system.patterndisplay.events", PatternDisable=type("Off", (), {}),
        PatternEnable=type("On", (), {}))
 module("system.scheduler", scheduler=types.SimpleNamespace(apps=[]))
-module("system.scheduler.events", RequestForegroundPopEvent=Ev)
+module("system.scheduler.events", RequestForegroundPopEvent=Ev, RequestForegroundPushEvent=Ev)
 module("system.capabilities")
 module("system.capabilities.utils",
        get_running_apps_by_capability=lambda c: devices if "neopixels" in c else [])
@@ -605,8 +605,36 @@ def test_start_screen():
     assert out(b) == "HI", out(b)
     c._choose(Btn("ESCAPE", "Keyboard"))
     assert c.menu is None and out(c) == "READY" and not c.basic.program
+
+    # opened again from the launcher: offered every time
+    pushed = types.SimpleNamespace(app=a)
+    a.basic.enter("AUTORUN GAME")
+    a.term.clear()
+    a.term.write("MY WORK\n")
+    a._set_typed("10 REM")
+    a.pos = 3
+    a._pushed(pushed)
+    assert a.menu == "GAME" and "ENTER: RUN" in out(a) and a.typed == ""
+    a._choose(Btn("ESCAPE", "Keyboard"))                  # ESC: screen as it was
+    assert a.menu is None and out(a) == "MY WORK" and a.typed == "10 REM" and a.pos == 3
+    a._pushed(pushed)
+    a._choose(Btn("X", "Keyboard"))                       # typing: back, with the letter
+    assert out(a) == "MY WORK" and a.typed == "10 XREM"
+    a._pushed(pushed)
+    a._choose(Btn("ENTER", "Keyboard"))                   # ENTER: runs it
+    finish(a)
+    assert out(a) == "HI", out(a)
+    a.basic.enter("10 GOTO 10")
+    a.basic.enter("RUN")
+    a._pushed(pushed)
+    assert a.menu is None                                  # running: left alone
+    a.basic.brk()
+    a._pushed(types.SimpleNamespace(app=b))                # another app: nothing
+    assert a.menu is None
     a.basic.enter("AUTORUN OFF")
     assert a.basic.autorun_name() is None
+    a._pushed(pushed)
+    assert a.menu is None                                  # no autorun: nothing
 
 
 class Ctx:

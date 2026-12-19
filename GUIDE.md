@@ -218,7 +218,7 @@ Change the ring colour by tilting the badge:
 
 `AUTO` types line numbers for you, starting at 10 in steps of 10. `AUTO 100,5` starts at 100 in steps of 5. Press ENTER on a bare number, or ESC, to finish.
 
-`AUTORUN GAME` adds a choice to the start screen for the saved program `GAME`. Press ENTER (or badge C) to run it, or ESC (or badge F) for the prompt. `AUTORUN OFF` removes it.
+`AUTORUN GAME` offers the saved program `GAME` each time you open the app (unless a program is running). Press ENTER (or badge C) to run it, or ESC (or badge F) to go back to the prompt with your screen as you left it. `AUTORUN OFF` removes it.
 
 It remembers where `GAME` is, the SD card or flash. `AUTORUN SD:GAME` or `AUTORUN FLASH:GAME` picks the place yourself. If the program is on the card and the card isn't in, ENTER says `?NO SD CARD`.
 

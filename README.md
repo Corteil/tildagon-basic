@@ -46,7 +46,7 @@ them. SETTINGS > FILES can fix them to one place instead. To reach the other
 place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
 `DELETE FLASH:OLD`.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
-`AUTORUN MYGAME` offers to run it each time the app starts. It remembers where
+`AUTORUN MYGAME` offers to run it each time you open the app. It remembers where
 the program is (or say `AUTORUN SD:MYGAME` / `AUTORUN FLASH:MYGAME`), and the
 choice is kept on flash, so it works whether or not a card is in.
 
@@ -57,7 +57,7 @@ Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
-After `AUTORUN name`, the app starts with a screen offering to run that
+After `AUTORUN name`, opening the app shows a screen offering to run that
 program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,

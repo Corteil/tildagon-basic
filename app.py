@@ -6,7 +6,7 @@ import time
 import app
 from events.input import BUTTON_TYPES, ButtonDownEvent, ButtonUpEvent
 from system.eventbus import eventbus
-from system.scheduler.events import RequestForegroundPopEvent
+from system.scheduler.events import RequestForegroundPopEvent, RequestForegroundPushEvent
 
 from .badge import Badge
 from .basic import SD_DIR, BasicError, Interpreter, sd_mounted
@@ -55,6 +55,7 @@ class BasicApp(app.App):
                 print("basic: setting", name, e)
         added = self._add_examples()
         self.menu = self.basic.autorun_name()    # start screen choice
+        self.menu_saved = None                   # the screen under a re-offer
         self.term.write("TILDABASIC\n")
         if added:
             self.term.write("EXAMPLES ADDED:\nTYPE DIR\n")
@@ -65,6 +66,7 @@ class BasicApp(app.App):
         eventbus.on(ButtonDownEvent, self._down, self)
         eventbus.on(ButtonUpEvent, self._up, self)
         eventbus.on(RequestForegroundPopEvent, self._popped, self)
+        eventbus.on(RequestForegroundPushEvent, self._pushed, self)
 
     # ---- input -----------------------------------------------------------
 
@@ -108,17 +110,13 @@ class BasicApp(app.App):
         keyboard = button.find_parent_in_group("Keyboard") is not None
         name = button.name if keyboard else None
         if name == "ENTER" or (not keyboard and BUTTON_TYPES["CONFIRM"] in button):
-            program, self.menu = self.menu, None
+            program, self.menu, self.menu_saved = self.menu, None, None
             self.term.clear()
             self.basic.start_autorun(program)
         elif name == "ESCAPE" or (not keyboard and BUTTON_TYPES["CANCEL"] in button):
-            self.menu = None
-            self.term.clear()
-            self.term.write("READY\n")
+            self._leave_menu()
         elif name and (len(name) == 1):
-            self.menu = None                     # just start typing
-            self.term.clear()
-            self.term.write("READY\n")
+            self._leave_menu()                   # just start typing
             self._type(name)
 
     def _add_examples(self):
@@ -277,6 +275,34 @@ class BasicApp(app.App):
             self.typed = self.typed[:self.pos] + c + self.typed[self.pos:]
             self.pos += 1
             self.term.scroll = 0
+
+    def _leave_menu(self):
+        """Off the start screen to the prompt: the screen from before a
+        re-offer comes back; at the first start, a READY screen."""
+        self.menu = None
+        if self.menu_saved:
+            self.term.lines, self.term.scroll, typed, pos = self.menu_saved
+            self.menu_saved = None
+            self._set_typed(typed)
+            self.pos = pos
+        else:
+            self.term.clear()
+            self.term.write("READY\n")
+
+    def _pushed(self, event):
+        """Opened again from the launcher: offer the autorun program again,
+        unless a program is running or a menu is already up."""
+        if event.app is not self or self.menu or self.setup or self.basic.running:
+            return
+        name = self.basic.autorun_name()
+        if not name:
+            return
+        self.menu_saved = (self.term.lines[:], self.term.scroll, self.typed, self.pos)
+        self.menu = name
+        self._set_typed("")
+        self.term.write("\nENTER: RUN\n %s\nESC: PROMPT\n" % name)
+        self.term.scroll = 0
+        self.badge.dirty = True
 
     def _popped(self, event):
         if event.app is self:
