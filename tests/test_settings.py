@@ -101,8 +101,8 @@ def test_sound():
 def test_files():
     import tb.basic as tbb
     card = [False]                           # is an SD card in?
-    real = tbb.sd_mounted
-    tbb.sd_mounted = tb_app.sd_mounted = lambda: card[0]
+    real = tbb.sd_root
+    tbb.sd_root = lambda: "/sdcard" if card[0] else None
     try:
         a = fresh()
         assert a.prefs["files"] == "AUTO"
@@ -135,18 +135,18 @@ def test_files():
         a.basic.enter("DIR")
         assert out(a) == "?NO SD CARD", out(a)   # SD CARD chosen, card gone
     finally:
-        tbb.sd_mounted = tb_app.sd_mounted = real
+        tbb.sd_root = real
 
 
 def test_dir_places():
     import tempfile
     import tb.basic as tbb
     card = [True]
-    real_mounted, real_places = tbb.sd_mounted, dict(tbb.PLACES)
-    tbb.sd_mounted = lambda: card[0]
+    saved = tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR
     root = tempfile.mkdtemp()
     os.makedirs(root + "/sdcard")                # the card's mount point
-    tbb.PLACES.update(SD=root + "/sdcard/basic", FLASH=root + "/basic")
+    tbb.SD_PREFIX, tbb.BADGE_DIR = root + "/sdcard", root + "/basic"
+    tbb.sd_root = lambda: tbb.SD_PREFIX if card[0] else None
     try:
         a = fresh()
         a.basic.dir = root + "/basic"            # programs normally on flash
@@ -179,17 +179,38 @@ def test_dir_places():
         assert a.basic.autorun_name() == "SD:AWAY"
         a.basic.enter("DELETE SD:AWAY")          # the autorun one: off
         assert a.basic.autorun_name() is None
-    finally:
-        tbb.PLACES.clear()
-        tbb.PLACES.update(real_places)
-    try:                                         # the real SD place, no card in
+    except BaseException:
+        tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR = saved
+        raise
+    try:                                         # no card in
         card[0] = False
         a.term.clear()
         for row in ("DIR SD", "SAVE SD:X", "LOAD SD:X", "DELETE SD:X", "AUTORUN SD:X"):
             a.basic.enter(row)
         assert out(a) == "\n".join(["?NO SD CARD"] * 5), out(a)
     finally:
-        tbb.sd_mounted = real_mounted
+        tbb.sd_root, tbb.SD_PREFIX, tbb.BADGE_DIR = saved
+
+
+def test_sd_names():
+    import tb.basic as tbb
+    points = []
+    sys.modules["vfs"] = types.SimpleNamespace(mount=lambda: [(None, p) for p in points])
+    try:
+        points[:] = ["/", "/hexpansion_2"]
+        assert tbb.sd_root() is None and tbb.place_dir("SD") == "/sdcard/basic"
+        points[:] = ["/", "/hexpansion_2", "/sdcard_1"]        # dual micro-SD hexpansion
+        assert tbb.sd_root() == "/sdcard_1" and tbb.place_dir("SD") == "/sdcard_1/basic"
+        a = fresh()
+        a.basic.dir = tbb.AUTO_DIR
+        assert a.basic.dir == "/sdcard_1/basic"
+        assert a.basic._place_name("/sdcard_1/basic/GAME.bas") == "SD:GAME"
+        points[:] = ["/sdcard_1", "/sdcard"]                    # SD hexpansion first
+        assert tbb.sd_root() == "/sdcard"
+        points[:] = ["/sdcardx"]                                # not an SD card name
+        assert tbb.sd_root() is None
+    finally:
+        del sys.modules["vfs"]
 
 
 def test_turtle_speed():

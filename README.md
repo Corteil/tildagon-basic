@@ -37,8 +37,9 @@ A line number on its own deletes that line.
     DELETE MYGAME    removes the saved file (the program in memory stays)
     NEW              clears the program in memory
 
-Programs go on the SD card (`/sdcard/basic`) whenever one is in, and on the
-badge (`/basic`) otherwise. Both are outside the app folder, so updates keep
+Programs go on the SD card (`/sdcard/basic`, or `/sdcard_1/basic` with the
+dual micro-SD hexpansion) whenever one is in, and on the badge (`/basic`)
+otherwise. Both are outside the app folder, so updates keep
 them. SETTINGS > FILES can fix them to one place instead. To reach the other
 place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
 `DELETE FLASH:OLD`.

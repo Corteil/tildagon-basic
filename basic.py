@@ -20,27 +20,47 @@ MAX_CELLS = 1000             # in all arrays together
 
 
 AUTO_DIR = "auto"            # programs on the SD card if one is in, else the badge
-SD_DIR, BADGE_DIR = "/sdcard/basic", "/basic"
-PLACES = {"SD": SD_DIR, "FLASH": BADGE_DIR}     # DIR SD, LOAD FLASH:NAME, ...
+SD_DIR = "sd"                # programs on the SD card, wherever it is mounted
+BADGE_DIR = "/basic"         # programs on the badge's flash
+SD_PREFIX = "/sdcard"        # SD hexpansion: /sdcard; dual micro-SD: /sdcard_1, ...
+PLACES = ("SD", "FLASH")     # DIR SD, LOAD FLASH:NAME, ...
 
 
-def sd_mounted():
-    """Is an SD card mounted at /sdcard? (An empty /sdcard folder does not count.)"""
+def sd_root():
+    """Where an SD card is mounted: /sdcard, else /sdcard_1, /sdcard_2, ...;
+    None if there is none. (An empty /sdcard folder on flash does not count.)"""
     try:
         import vfs
     except ImportError:
         vfs = None
     if vfs is not None:
         try:
-            return any(p == "/sdcard" for _fs, p in vfs.mount())
+            points = sorted(p for _fs, p in vfs.mount()
+                            if p == SD_PREFIX or p.startswith(SD_PREFIX + "_"))
+            return points[0] if points else None
         except Exception:
             pass
     import os
     try:
-        os.stat("/sdcard")
-        return True
+        os.stat(SD_PREFIX)
+        return SD_PREFIX
     except OSError:
-        return False
+        return None
+
+
+def sd_mounted():
+    return sd_root() is not None
+
+
+def place_dir(where):
+    """The programs folder for SD or FLASH."""
+    if where == "SD":
+        return (sd_root() or SD_PREFIX) + "/basic"
+    return BADGE_DIR
+
+
+def on_sd(path):
+    return path.startswith(SD_PREFIX)
 
 
 def is_alpha(c):
@@ -350,9 +370,10 @@ class Interpreter:
     def _place_name(self, path):
         """A path back to SD:NAME / FLASH:NAME (NAME in any other folder)."""
         folder, name = path.rsplit("/", 1)
-        for where in PLACES:
-            if folder == PLACES[where]:
-                return "%s:%s" % (where, name[:-4])
+        if on_sd(path):
+            return "SD:" + name[:-4]
+        if folder == BADGE_DIR:
+            return "FLASH:" + name[:-4]
         return name[:-4]
 
     def set_autorun(self, text):
@@ -443,10 +464,10 @@ class Interpreter:
                 word = line.take()[1]
                 if word not in PLACES:
                     raise BasicError("DIR SD OR FLASH")
-                where = PLACES[word]
+                where = place_dir(word)
             self._end_of(line)
             self._check_path(where + "/")
-            self.host.out("SD CARD:\n" if where in (SD_DIR, PLACES["SD"]) else "FLASH:\n")
+            self.host.out("SD CARD:\n" if on_sd(where) else "FLASH:\n")
             try:
                 names = sorted(os.listdir(where))
             except OSError:
@@ -468,7 +489,7 @@ class Interpreter:
             where, name = name.split(":", 1)
             if where not in PLACES:
                 raise BasicError("BAD NAME")
-            folder = PLACES[where]
+            folder = place_dir(where)
         if not name or len(name) > 24 or not all(
                 is_alpha(c) or c in DIGITS or c in "_-" for c in name):
             raise BasicError("BAD NAME")
@@ -478,7 +499,9 @@ class Interpreter:
     def dir(self):
         """Where programs are now: with AUTO_DIR, the SD card whenever it is in."""
         if self._dir == AUTO_DIR:
-            return SD_DIR if sd_mounted() else BADGE_DIR
+            return place_dir("SD" if sd_mounted() else "FLASH")
+        if self._dir == SD_DIR:
+            return place_dir("SD")
         return self._dir
 
     @dir.setter
@@ -487,8 +510,10 @@ class Interpreter:
 
     def _check_path(self, path):
         """Anything on the SD card needs the card."""
-        if (path.startswith("/sdcard/") or path.startswith(PLACES["SD"] + "/")) and not sd_mounted():
-            raise BasicError("NO SD CARD")
+        if on_sd(path):
+            root = sd_root()
+            if root is None or not path.startswith(root + "/"):
+                raise BasicError("NO SD CARD")
 
     def _check_dir(self):
         self._check_path(self.dir + "/")

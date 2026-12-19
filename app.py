@@ -9,7 +9,7 @@ from system.eventbus import eventbus
 from system.scheduler.events import RequestForegroundPopEvent
 
 from .badge import Badge
-from .basic import BasicError, Interpreter, sd_mounted
+from .basic import SD_DIR, BasicError, Interpreter, sd_mounted
 from .terminal import Terminal
 from . import setup_menu
 
@@ -211,7 +211,7 @@ class BasicApp(app.App):
             b.soundpins(*[int(p) for p in value.split(",")])
         elif name == "files":
             path = setup_menu.folder(value)
-            if path.startswith("/sdcard/") and not sd_mounted():
+            if path == SD_DIR and not sd_mounted():
                 raise BasicError("NO SD CARD")
             self.basic.dir = path
         elif name == "speed":
