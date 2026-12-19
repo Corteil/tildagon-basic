@@ -2,6 +2,8 @@
 
 A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
 
+New to BASIC? Start with the [guide](GUIDE.md): examples for everything, and a glossary.
+
 ## Install
 
     mpremote fs mkdir :/apps/tildagon_basic
