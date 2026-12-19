@@ -240,6 +240,24 @@ def test_files():
     assert out(a).endswith("?BAD NAME")
 
 
+def test_delete():
+    a = new()
+    for row in ('10 PRINT "HI"', "SAVE GONE", "SAVE KEEP", "AUTORUN GONE"):
+        a.basic.enter(row)
+    a.term.clear()
+    a.basic.enter("delete gone")
+    assert out(a) == "DELETED" and a.basic.autorun_name() is None, out(a)
+    assert a.basic.program                       # memory is left alone
+    a.term.clear()
+    for row in ("DIR", "DELETE GONE", "DELETE ../KEEP", "DELETE"):
+        a.basic.enter(row)
+    assert out(a) == "KEEP\n?NOT FOUND\n?BAD NAME\n?BAD NAME", out(a)
+    a.basic.enter("AUTORUN KEEP")
+    a.basic.enter("SAVE OTHER")
+    a.basic.enter("DELETE OTHER")
+    assert a.basic.autorun_name() == "KEEP"      # only its own AUTORUN goes
+
+
 def test_leds():
     devices[:] = [Device(64)]
     a = run('''
