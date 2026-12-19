@@ -158,10 +158,11 @@ HOST_FUNCTIONS = {
     "SPEED_KN": ("speed_kn", 0), "BEARING": ("bearing", 0),
 }
 MATHS = ("INT", "ABS", "SQR", "SIN", "COS", "ATN", "RND")
-TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL")
+TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL",
+                  "INSTR", "UPPER$", "LOWER$")
 STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
-              "BUZZ", "WAIT", "ELSE", "DIM")
+              "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
             "AUTO", "AUTORUN", "SETTINGS", "DELETE")
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
@@ -238,6 +239,9 @@ class Interpreter:
         self.gosubs = []
         self.fors = []           # [name, limit, step, position after FOR]
         self.wake = None
+        self.data = []           # every DATA item, in line order
+        self.data_at = []        # [(line number, first item)] for RESTORE n
+        self.data_pos = 0
 
     # ---- the prompt ------------------------------------------------------
 
@@ -466,8 +470,33 @@ class Interpreter:
             code.extend((n, s) for s in split_statements(tokenize(self.program[n])))
         self.vars, self.arrays = {}, {}
         self._reset(code, index)
+        for n, tokens in code:
+            if tokens[0] == ("id", "DATA"):
+                self.data_at.append((n, len(self.data)))
+                self.data.extend(self._data_items(tokens[1:], n))
         self.host.start()
         self.running = True
+
+    def _data_items(self, tokens, n):
+        """DATA "TEXT", 12, -3.5: quoted text and numbers, split by commas."""
+        items, i = [], 0
+        while i < len(tokens):
+            sign = 1
+            if tokens[i] == ("op", "-"):
+                sign, i = -1, i + 1
+            kind, v = tokens[i] if i < len(tokens) else (None, None)
+            if kind == "num":
+                items.append(sign * v)
+            elif kind == "str" and sign == 1:
+                items.append(v[:MAX_TEXT])
+            else:
+                raise BasicError("BAD DATA IN %d" % n)
+            i += 1
+            if i < len(tokens):
+                if tokens[i] != ("op", ",") or i + 1 == len(tokens):
+                    raise BasicError("BAD DATA IN %d" % n)
+                i += 1
+        return items
 
     def stop(self, message=None):
         was = self.running
@@ -583,7 +612,32 @@ class Interpreter:
             word = "LET"
         else:
             line.take()
-        if word == "REM":
+        if word in ("REM", "DATA"):
+            return
+        if word == "READ":
+            while True:
+                target = self._target(line)
+                if self.data_pos >= len(self.data):
+                    raise BasicError("OUT OF DATA")
+                self._assign(target, self.data[self.data_pos])
+                self.data_pos += 1
+                if not line.accept(","):
+                    break
+            self._end_of(line)
+            return
+        if word == "RESTORE":
+            pos = 0
+            if not line.done():
+                n = self._int(line)
+                if n not in self.index:
+                    raise BasicError("NO LINE %d" % n)
+                pos = len(self.data)
+                for at, first in self.data_at:
+                    if at >= n:
+                        pos = first
+                        break
+            self._end_of(line)
+            self.data_pos = pos
             return
         if word == "PRINT":
             self._print(line)
@@ -932,7 +986,24 @@ class Interpreter:
             x = num(self._expr(line))
             line.expect(")")
             return fmt(x)
+        if name == "INSTR":           # INSTR([start,] text, find): 1 on, 0 = not there
+            s, start = self._expr(line), 1
+            if not isinstance(s, str):
+                start = int(s)
+                line.expect(",")
+                s = txt(self._expr(line))
+            line.expect(",")
+            find = txt(self._expr(line))
+            line.expect(")")
+            if start < 1:
+                raise BasicError("BAD POSITION")
+            if start > len(s) + 1:
+                return 0
+            return s.find(find, start - 1) + 1
         s = txt(self._expr(line))
+        if name in ("UPPER$", "LOWER$"):
+            line.expect(")")
+            return s.upper() if name == "UPPER$" else s.lower()
         if name == "VAL":             # 0 if the text is not a number
             line.expect(")")
             try:

@@ -372,6 +372,32 @@ def test_conversions():
     assert "MISMATCH" in out(run('10 PRINT VAL(1)'))
 
 
+def test_data():
+    a = run('10 READ A$, N, M\n20 DATA "CAVE", 3, -2.5\n30 DIM R$(2)\n40 READ R$(1), R$(2)\n'
+            '50 DATA "HALL", "A:B"')
+    v = a.basic.vars
+    assert v["A$"] == "CAVE" and v["N"] == 3 and v["M"] == -2.5, v
+    assert a.basic.arrays["R$"][1][1:] == ["HALL", "A:B"], a.basic.arrays["R$"]
+    a = run("10 FOR I=1 TO 3 : READ X : PRINT X; : NEXT\n20 RESTORE : READ Y : RESTORE 50 : READ Z\n"
+            "30 PRINT Y; Z\n40 DATA 1,2\n50 DATA 9")
+    assert out(a) == "12919", out(a)
+    for bad, msg in (("10 READ A, B\n20 DATA 1", "?OUT OF DATA IN 10"),
+                     ("10 READ A\n20 DATA 1,", "?BAD DATA IN 20"),
+                     ("10 READ A\n20 DATA X", "?BAD DATA IN 20"),
+                     ("10 READ A\n20 DATA -\"T\"", "?BAD DATA IN 20"),
+                     ('10 READ A\n20 DATA "T"', "?TYPE MISMATCH IN 10"),
+                     ("10 RESTORE 99", "?NO LINE 99 IN 10")):
+        assert out(run(bad)) == msg, (bad, out(run(bad)))
+
+
+def test_case_and_instr():
+    a = run('10 PRINT INSTR("GET LAMP", " "); INSTR(4, "ABCABC", "C"); INSTR("AB", "Z");'
+            ' INSTR(9, "AB", "A")\n20 PRINT UPPER$("go North"); LOWER$("LAMP")')
+    assert out(a) == "4600\nGO NORTHlamp", out(a)
+    assert "BAD POSITION" in out(run('10 PRINT INSTR(0, "A", "A")'))
+    assert "MISMATCH" in out(run('10 PRINT UPPER$(1)'))
+
+
 def test_wait():
     a = new()
     a.basic.enter("10 WAIT 500 : PRINT 1")
