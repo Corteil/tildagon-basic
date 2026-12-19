@@ -53,6 +53,21 @@ class Terminal:
         else:
             self.scroll = most if self.scroll <= 0 else max(0, self.scroll - n)
 
+    def scroll_to(self, i):
+        """Scroll so line i's first row is on the window's bottom row."""
+        lines = self.lines
+        rows = len(self._wrap(lines[-1] + " "))      # the prompt line, as drawn
+        for k in range(i, len(lines) - 1):
+            rows += len(self._wrap(lines[k]))
+        self.scroll = rows - 1 if i < len(lines) - 1 else 0
+
+    def selected_index(self):
+        """While scrolled back: the index in lines of the highlighted line."""
+        if not self.scroll:
+            return None
+        self.view("", True, None, 0)
+        return self.row_lines[-1] if self.row_lines else None
+
     def selected(self):
         """While scrolled back: the line shown on the window's bottom row
         (the row that is highlighted), else None."""

@@ -675,6 +675,37 @@ def test_scroll_ends():
     assert a.typed == "1 REM 1"
 
 
+def test_scroll_program_ends():
+    a = new()
+    t = a.term
+    for k in range(40):                              # older text above the listing
+        t.write("OLD %d\n" % k)
+    for n in range(10, 610, 10):
+        a.basic.enter("%d REM LINE %d" % (n, n))
+    t.write("> LIST\n")
+    a.basic.enter("LIST")
+    finish(a)
+    t.write("> LIST\n")                              # listed twice: the last one counts
+    a.basic.enter("LIST")
+    finish(a)
+    last = len(t.lines) - 1 - t.lines[::-1].index("10 REM LINE 10")
+    a._key("DOWN")                                   # bottom: straight to the first line
+    assert t.selected() == "10 REM LINE 10" and t.selected_index() == last
+    a._key("UP")                                     # past the first line: the bottom
+    assert t.scroll == 0
+    for _ in range(100):                             # paging up stops on the first line
+        a._key("TRIANGLE")
+        if t.selected() == "10 REM LINE 10":
+            break
+    assert t.selected_index() == last
+    a._key("TRIANGLE")                               # and then goes round
+    assert t.scroll == 0
+    a._key("CROSS")
+    assert t.selected_index() == last
+    a._key("ENTER")
+    assert a.typed == "10 REM LINE 10"
+
+
 def test_mono_font():
     import tb.app as tb_app
     tb_app._mono.clear()

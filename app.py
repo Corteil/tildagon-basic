@@ -132,9 +132,9 @@ class BasicApp(app.App):
                 self.leaving = True
         elif not self.basic.running:
             if BUTTON_TYPES["UP"] in button:
-                self.term.page(True)
+                self._scroll(True, 4)
             elif BUTTON_TYPES["DOWN"] in button:
-                self.term.page(False)
+                self._scroll(False, 4)
 
     def _choose(self, button):
         """The start screen: run the autorun program, or go to the prompt."""
@@ -297,17 +297,52 @@ class BasicApp(app.App):
         elif name == "RIGHT":
             self.pos = min(len(self.typed), self.pos + 1)
         elif name == "UP" and self.term.scroll:
-            self.term.page(True, 1)              # scrolled back: a line at a time
+            self._scroll(True, 1)                # scrolled back: a line at a time
         elif name == "DOWN" and (self.term.scroll or not self.typed):
-            self.term.page(False, 1)             # at the bottom: round to the top
+            self._scroll(False, 1)
         elif name == "UP":
             self._set_typed(self.last)
         elif name in PAGE_KEYS:                  # shape keys: half a window
-            self.term.page(name == PAGE_KEYS[0], max(1, self.term.rows // 2))
+            self._scroll(name == PAGE_KEYS[0], max(1, self.term.rows // 2))
         elif name == "SPACE":
             self._type(" ")
         elif len(name) == 1:
             self._type(name)
+
+    def _program_start(self):
+        """Index in the screen's lines of the program's first line, as last
+        listed, or None when it isn't on the screen."""
+        program = self.basic.program
+        if not program:
+            return None
+        first = min(program)
+        text = "%d %s" % (first, program[first])
+        lines = self.term.lines
+        for i in range(len(lines) - 1, -1, -1):
+            if lines[i] == text:
+                return i
+        return None
+
+    def _scroll(self, up, n):
+        """Scroll the screen. The listed program's first line and the bottom
+        are the ends: past one carries on from the other."""
+        t = self.term
+        start = self._program_start()
+        if start is None:
+            t.page(up, n)
+        elif up:
+            at = t.selected_index()
+            if at is not None and at <= start:
+                t.scroll = 0                     # past the first line: to the bottom
+            else:
+                t.page(True, n)
+                at = t.selected_index()
+                if at is not None and at < start:
+                    t.scroll_to(start)           # stop on the first line
+        elif t.scroll == 0:
+            t.scroll_to(start)                   # past the bottom: to the first line
+        else:
+            t.page(False, n)
 
     def _pick(self):
         """ENTER while scrolled back on a program line: put it on the prompt to
