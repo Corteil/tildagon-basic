@@ -488,7 +488,7 @@ def test_monospaced():
     a.blink = 0
     d = DrawLog()
     a.draw(d)
-    cols = a.font[3]
+    cols = a.term.cols                           # after the draw fitted the font
     cell = 160 / cols
     rows = {}
     for x, y, ch in d.texts:
@@ -571,6 +571,27 @@ def test_procs():
     assert "PROC TOO DEEP IN 20" in out(a)
     a = prog(['10 DEF X', '20 END'])
     assert "BAD DEF" in out(a)
+
+
+def test_fit_columns():
+    import tb.app as tb_app
+    fit = tb_app.fit_cols
+    assert fit(lambda c: 6.0, 21) == 21              # narrow font: all columns
+    assert fit(lambda c: 9.0, 21) == 16              # 160 / 16 = 10 >= 9 + 1
+    assert fit(lambda c: 30.0, 21) == 8              # never fewer than 8
+    a = new()
+    a._apply("size", "SMALL")
+    widths = {"M": 9.5, "W": 10.0}
+    class Wide(Ctx):
+        def text_width(self, s):
+            return widths.get(s, 6.0)
+    a.draw(Wide())
+    assert a.term.cols == 14                         # 160 / 14 = 11.4 >= 10 + 1
+    assert all(160 / a.term.cols >= w + 1 for w in widths.values())
+    a._apply("size", "SMALL")                        # chosen again: measured again
+    assert a.term.cols == 21 and a.fitted is None
+    a.draw(Wide())
+    assert a.term.cols == 14
 
 
 def test_wait():
@@ -706,6 +727,9 @@ class Ctx:
     def __getattr__(self, name):
         return lambda *args: self
 
+    def text_width(self, s):
+        return 8.0 * len(s)
+
 
 class DrawLog(Ctx):
     """Records where each character and rectangle is drawn."""
@@ -724,9 +748,6 @@ class DrawLog(Ctx):
     def rectangle(self, x, y, w, h):
         self.rects.append((x, y, w, h))
         return self
-
-    def text_width(self, s):
-        return 8.0 * len(s)
 
 
 if __name__ == "__main__":

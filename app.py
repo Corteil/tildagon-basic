@@ -17,6 +17,16 @@ RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
 TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
+WIDE = "MW@#%&QG"                     # the widest characters must fit a cell
+GAP = 1.0                             # px between neighbours at least
+
+
+def fit_cols(width_of, cols):
+    """The most columns, up to cols, whose cells hold the widest character."""
+    widest = max(width_of(c) for c in WIDE)
+    while cols > 8 and TEXT_WIDTH / cols < widest + GAP:
+        cols -= 1
+    return cols
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
@@ -44,6 +54,7 @@ class BasicApp(app.App):
         self.setup = None            # the SETTINGS menu while it is open
         self.saved = None            # the screen it covers
         self.font = setup_menu.size("MEDIUM")
+        self.fitted = None           # font size the columns were measured for
         self.ink = setup_menu.colour("GREEN")
         self.prefs = setup_menu.Prefs()
         for name, default in setup_menu.DEFAULTS.items():
@@ -206,6 +217,7 @@ class BasicApp(app.App):
         if name == "size":
             self.font = setup_menu.size(value)
             self.term.resize(self.font[3], self.font[4])
+            self.fitted = None       # measure the real font again at the next draw
         elif name == "colour":
             self.ink = setup_menu.colour(value)
         elif name == "volume":
@@ -379,6 +391,12 @@ class BasicApp(app.App):
             self._draw_turtle(ctx, tx, ty, heading)
         _, font_size, step, cols, rows = self.font
         ctx.font_size = font_size
+        if self.fitted != font_size:             # measured once per size
+            self.fitted = font_size
+            cols = fit_cols(ctx.text_width, cols)
+            if cols != self.term.cols:
+                self.term.resize(cols, rows)
+        cols = self.term.cols
         ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
