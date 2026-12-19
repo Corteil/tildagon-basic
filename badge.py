@@ -64,6 +64,9 @@ class Badge:
         self.release_ring()
         self.release_devices()
 
+    def settings(self):
+        self.app.open_settings()
+
     def out(self, text):
         self.term.write(text)
         self.dirty = True

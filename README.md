@@ -5,7 +5,7 @@ A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
 ## Install
 
     mpremote fs mkdir :/apps/tildagon_basic
-    mpremote fs cp __init__.py app.py badge.py basic.py sound.py terminal.py metadata.json tildagon.toml :/apps/tildagon_basic/
+    mpremote fs cp __init__.py app.py badge.py basic.py sound.py terminal.py setup_menu.py metadata.json tildagon.toml :/apps/tildagon_basic/
     mpremote reset
 
 The keyboard needs its own driver running (it installs itself when plugged in).
@@ -22,21 +22,41 @@ The keyboard needs its own driver running (it installs itself when plugged in).
 
 A line number on its own deletes that line.
 
+## Settings
+
+Type `SETTINGS` for the settings menu. UP / DOWN (or badge A / D) pick a line,
+LEFT / RIGHT or ENTER (badge E / B / C) change it, ESC (badge F) goes back.
+Whatever was on the screen comes back when you leave.
+
+| Page | Setting | Choices |
+|---|---|---|
+| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
+| FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
+| SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
+| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+
+The badge has one typeface built in, so FONT sets size and colour. A port with
+the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
+and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
+program change the sound until you leave the app. With SD CARD chosen and no
+card in, `SAVE`, `LOAD` and `DIR` say `?NO SD CARD`.
+
 ## Saving and loading
 
-    SAVE MYGAME      saves the program in memory as /basic/MYGAME.bas
+    SAVE MYGAME      saves the program in memory as MYGAME.bas
     DIR              lists the saved programs
     LOAD MYGAME      loads one (replaces the program in memory)
     RUN              runs it
     LIST             shows its lines
 
+Programs go in `/basic`, or `/sdcard/basic` if SETTINGS > FILES says SD CARD.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time the app starts.
 
 ## Language
 
 Commands: `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`, `LOAD name`, `DIR`, `HELP`,
-`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`.
+`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that
@@ -115,6 +135,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 
     python3 tests/test_basic.py
     python3 tests/test_examples.py
+    python3 tests/test_settings.py
 
 Runs on a PC with stand-ins for the badge modules.
 
