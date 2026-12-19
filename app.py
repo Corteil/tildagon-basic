@@ -49,6 +49,7 @@ def mono_font(ctx):
         return None
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
+PAGE_KEYS = ("TRIANGLE", "CROSS")     # keyboard shape keys: page up, page down
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
 # examples copied into the programs folder on first start (the rest stay in examples/)
 STARTERS = ("HELLO", "GUESS", "RAINBOW", "FLOWER", "ADVENTURE")
@@ -277,6 +278,8 @@ class BasicApp(app.App):
             if (len(name) == 1 or name in NAMED_KEYS) and len(self.keys) < 16:
                 self.keys.append(name)
             return
+        if name == "ENTER" and not self.typed and basic.waiting is None and self._pick():
+            return
         if name == "ENTER":
             text = self.typed
             self._set_typed("")
@@ -293,12 +296,37 @@ class BasicApp(app.App):
             self.pos = max(0, self.pos - 1)
         elif name == "RIGHT":
             self.pos = min(len(self.typed), self.pos + 1)
+        elif name == "UP" and self.term.scroll:
+            self.term.page(True, 1)              # scrolled back: a line at a time
+        elif name == "DOWN" and self.term.scroll:
+            self.term.page(False, 1)
         elif name == "UP":
             self._set_typed(self.last)
+        elif name in PAGE_KEYS:                  # shape keys: half a window
+            self.term.page(name == PAGE_KEYS[0], max(1, self.term.rows // 2))
         elif name == "SPACE":
             self._type(" ")
         elif len(name) == 1:
             self._type(name)
+
+    def _pick(self):
+        """ENTER while scrolled back on a program line: put it on the prompt to
+        change (as EDIT does). True if it did."""
+        line = self.term.selected()
+        if not line:
+            return False
+        text = line[2:] if line.startswith("> ") else line
+        digits = ""
+        for ch in text:
+            if not ch.isdigit():
+                break
+            digits += ch
+        if not digits or int(digits) not in self.basic.program:
+            return False
+        n = int(digits)
+        self.term.scroll = 0
+        self._set_typed("%d %s" % (n, self.basic.program[n]))
+        return True
 
     def _type(self, c):
         if len(self.typed) < MAX_TYPED:
@@ -422,6 +450,11 @@ class BasicApp(app.App):
         # rows above and below the window carry on to the screen's edge
         extra = int((SCREEN_HALF - rows * step / 2) // step) + 1
         view = self.term.view(self.typed, prompt, self.pos, extra)
+        if self.term.scroll and self.term.row_lines:   # scrolled back: the picked row
+            y = top + (len(self.term.row_lines) - 1) * step
+            ctx.rgb(*(v * 0.3 for v in self.ink))
+            ctx.rectangle(TEXT_LEFT - 2, y - step / 2, TEXT_WIDTH + 4, step).fill()
+            ctx.rgb(*self.ink)
         top -= self.term.window_at * step          # the list starts above the window
         if mono:                                   # each row in one go
             ctx.text_align = ctx.LEFT

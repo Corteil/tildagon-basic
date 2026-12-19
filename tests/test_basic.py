@@ -604,6 +604,44 @@ def test_rows_past_window():
     assert min(ys) > -120 - step                     # but not far off the screen
 
 
+def test_scroll_and_pick():
+    a = new()
+    for n in range(10, 310, 10):
+        a.basic.enter('%d PRINT "LINE %d"' % (n, n))
+    a.term.clear()
+    a.basic.enter("LIST")
+    finish(a)
+    t = a.term
+    half = t.rows // 2
+    a._key("TRIANGLE")                               # page up: half a window
+    assert t.scroll == half
+    a._key("UP")                                     # scrolled: UP is a line, not recall
+    assert t.scroll == half + 1 and a.typed == ""
+    a._key("DOWN")
+    a._key("CROSS")                                  # page down
+    assert t.scroll == 0
+    a._key("TRIANGLE")
+    picked = t.selected()
+    n = int(picked.split()[0])
+    d = DrawLog()
+    a.draw(d)                                        # the picked row is highlighted
+    assert any(r[2] == 164 for r in d.rects)
+    a._key("ENTER")                                  # ENTER: that line to change
+    assert t.scroll == 0 and a.typed == '%d PRINT "LINE %d"' % (n, n)
+    a._set_typed("")
+    t.write("> RUN\nHELLO\n")
+    a._key("TRIANGLE")
+    while t.selected() and t.selected()[:1].isdigit():
+        a._key("DOWN")
+    a._key("ENTER")                                  # not a program line: nothing to pick
+    assert a.typed == ""
+    a._key("X")                                      # typing goes back to the bottom
+    assert t.scroll == 0 and a.typed == "X"
+    a._set_typed("")
+    a._key("UP")                                     # at the bottom: UP recalls again
+    assert a.typed == a.last
+
+
 def test_mono_font():
     import tb.app as tb_app
     tb_app._mono.clear()

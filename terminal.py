@@ -14,6 +14,7 @@ class Terminal:
         self.cols, self.rows = COLS, ROWS
         self.cursor_at = None
         self.window_at = 0
+        self.row_lines = []          # line index of each window row, from view()
         self.clear()
 
     def clear(self):
@@ -42,9 +43,18 @@ class Terminal:
     def _count(self):
         return sum((len(l) - 1) // self.cols + 1 if l else 1 for l in self.lines)
 
-    def page(self, up):
+    def page(self, up, n=4):
         most = max(0, self._count() - self.rows)
-        self.scroll = max(0, min(most, self.scroll + (4 if up else -4)))
+        self.scroll = max(0, min(most, self.scroll + (n if up else -n)))
+
+    def selected(self):
+        """While scrolled back: the line shown on the window's bottom row
+        (the row that is highlighted), else None."""
+        if not self.scroll:
+            return None
+        self.view("", True, None, 0)             # as drawn at the prompt
+        at = len(self.row_lines) - 1
+        return self.lines[self.row_lines[at]] if at >= 0 else None
 
     def view(self, typed, prompt=True, cursor=None, extra=0):
         """The rows to show, with the line being typed. Sets cursor_at to
@@ -62,11 +72,13 @@ class Terminal:
             crow, ccol = at // self.cols, at % self.cols
         else:
             rows = [last] if last else []
+        which = [len(lines) - 1] * len(rows)           # the line each row is part of
         need = self.rows + self.scroll + extra
         i = len(lines) - 2
         while i >= 0 and len(rows) < need:
             before = self._wrap(lines[i])
             rows[:0] = before
+            which[:0] = [i] * len(before)
             crow += len(before)
             i -= 1
         end = len(rows) - self.scroll
@@ -75,4 +87,5 @@ class Terminal:
             self.cursor_at = (crow - start, ccol)
         first = max(0, start - extra)
         self.window_at = start - first
+        self.row_lines = which[start:end]
         return rows[first:min(len(rows), end + extra)]

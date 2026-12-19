@@ -23,7 +23,8 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 | See the program | `LIST` |
 | Repeat your last command | UP |
 | Stop a program | ESC, or badge button F |
-| Scroll the screen | Badge buttons A and D |
+| Scroll the screen | TRIANGLE and CROSS (half a screen), or badge buttons A and D. Then UP and DOWN go a line at a time |
+| Change a line you can see | `LIST`, scroll until the line is highlighted, press ENTER |
 
 To make the text bigger or smaller, change its colour, or set where programs
 are saved, type `SETTINGS`. See [Settings](#settings).

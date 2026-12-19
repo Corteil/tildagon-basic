@@ -20,11 +20,17 @@ For the example programs, see [Examples](#examples).
 | Key | Does |
 |---|---|
 | ENTER | Run the line, or store it if it starts with a number |
-| UP | Recall the last command |
+| UP | Recall the last command (scrolled back: up a line) |
+| DOWN | Scrolled back: down a line |
+| TRIANGLE / CROSS | Page up / page down, half a screen |
 | LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
 | ESC | Stop a program |
 | Badge F | Stop a program; press again to leave |
 | Badge A / D, or joystick up / down | Scroll the screen |
+
+While scrolled back, the bottom row of the window is highlighted; ENTER on a
+program line (from `LIST`) puts it on the prompt to change. Typing anything
+goes back to the bottom.
 
 A line number on its own deletes that line. `EDIT 20` puts line 20 on the
 prompt to change; ENTER stores it, ESC leaves it as it was.
