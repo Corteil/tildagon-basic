@@ -706,6 +706,62 @@ def test_scroll_program_ends():
     assert a.typed == "10 REM LINE 10"
 
 
+def test_find():
+    a = new()
+    for row in ('10 PRINT "A TORCH"', "20 T=1", '30 PRINT "torch here"', "40 END"):
+        a.basic.enter(row)
+    a.term.clear()
+    a.basic.enter('FIND "TORCH"')                    # any case
+    assert out(a) == '10 PRINT "A TORCH"\n30 PRINT "torch here"', out(a)
+    a.term.clear()
+    a.basic.enter('FIND "LAMP"')
+    assert out(a) == "NOT FOUND"
+    for bad in ("FIND", "FIND TORCH", 'FIND ""', 'FIND "A" 1'):
+        a.term.clear()
+        a.basic.enter(bad)
+        assert out(a).startswith("?"), bad
+    # the found lines are the scroll ends, and can be picked
+    a.term.clear()
+    type_line(a, 'FIND "TORCH"')
+    a._key("DOWN")
+    assert a.term.selected() == '10 PRINT "A TORCH"'
+    a._key("DOWN")
+    a._key("ENTER")
+    assert a.typed == '30 PRINT "torch here"'
+
+
+def test_enter_after_error():
+    a = prog(["10 X=1", "20 Y=X/0", "30 END"])
+    assert out(a) == "?DIVIDE BY ZERO IN 20"
+    a._key("ENTER")                                  # ENTER: the line to fix
+    assert a.typed == "20 Y=X/0"
+    a._set_typed("")
+    a._key("ENTER")                                  # only once
+    assert a.typed == ""
+    a = prog(["10 X=1", "20 Y=X/0"])
+    type_line(a, "PRINT 1")                          # anything else forgets it
+    a._key("ENTER")
+    assert a.typed == ""
+    a = new()                                        # BREAK IN n too
+    a.basic.enter("10 GOTO 10")
+    a.basic.enter("RUN")
+    a.update(10)
+    a._key("ESCAPE")
+    a._key("ENTER")
+    assert a.typed == "10 GOTO 10", (out(a), a.typed)
+    a = new()                                        # errors found at RUN
+    a.basic.enter("10 DEF PROC")
+    a.basic.enter("RUN")
+    assert "IN 10" in out(a)
+    a._key("ENTER")
+    assert a.typed == "10 DEF PROC"
+    a = new()
+    a.basic.enter("PRINT 1/0")                       # typed, no line: plain ENTER
+    finish(a)
+    a._key("ENTER")
+    assert a.typed == ""
+
+
 def test_mono_font():
     import tb.app as tb_app
     tb_app._mono.clear()
