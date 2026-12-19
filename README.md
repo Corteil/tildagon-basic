@@ -81,9 +81,29 @@ An I2S amp cannot be detected: with none fitted, the commands run silently.
 
 `BUZZ` or `BUZZ ms`. `GPSFIX`, `LAT`, `LON`, `SPEED_KN`, `BEARING`.
 
+## Examples
+
+`examples/` holds programs to try. Copy them to `/basic` on the badge:
+
+    mpremote fs mkdir :/basic
+    mpremote fs cp examples/*.bas :/basic/
+
+Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
+
+| Program | Shows |
+|---|---|
+| `HELLO` | `INPUT`, text and `MID$` (prints your name backwards) |
+| `GUESS` | `RND`, `IF .. THEN`, a guessing game |
+| `RAINBOW` | `LED` and `SIN`: colours round the ring (ESC stops) |
+| `SPIRAL` | Turtle drawing in changing colours |
+| `STAR` | `CIRCLE`, `LINE` and a `GOSUB` |
+| `TILT` | `TILTX`/`TILTY` and `BUZZ`: roll a ball (ESC stops) |
+| `TUNE` | `NOTE` and the ring: Twinkle Twinkle Little Star |
+
 ## Tests
 
     python3 tests/test_basic.py
+    python3 tests/test_examples.py
 
 Runs on a PC with stand-ins for the badge modules.
 
