@@ -16,6 +16,7 @@ from . import setup_menu
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
+TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
@@ -350,28 +351,32 @@ class BasicApp(app.App):
                 ctx.arc(shape[2], shape[3], shape[4], 0, 6.2832, False).stroke()
         if self.badge.turtle and not self.badge.hidden:
             self._draw_turtle(ctx, tx, ty, heading)
-        _, font_size, step, _, rows = self.font
+        _, font_size, step, cols, rows = self.font
         ctx.font_size = font_size
-        ctx.text_align = ctx.LEFT
+        ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
         prompt = self._prompt()
         top = -(rows - 1) * step / 2
+        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
         view = self.term.view(self.typed, prompt, self.pos)
         for i, row in enumerate(view):
-            ctx.move_to(-80, top + i * step).text(row)
+            y = top + i * step
+            for c, ch in enumerate(row):
+                if ch != " ":
+                    ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
         if self.term.cursor_at and not self.blink:
             r, c = self.term.cursor_at
             row = view[r]
-            x = -80 + ctx.text_width(row[:c])
             ch = row[c] if c < len(row) else " "
-            w = ctx.text_width(ch) if ch != " " else font_size * 0.5
+            x = TEXT_LEFT + c * cell
             y = top + r * step
             if self.cursor == "BLOCK":
-                ctx.rectangle(x, y - font_size / 2, w, font_size).fill()
-                ctx.rgb(0, 0, 0).move_to(x, y).text(ch)      # the letter shows through
+                ctx.rectangle(x, y - font_size / 2, cell, font_size).fill()
+                if ch != " ":                                # the letter shows through
+                    ctx.rgb(0, 0, 0).move_to(x + cell / 2, y).text(ch)
             else:
-                ctx.rectangle(x, y + font_size * 0.4, w, 2).fill()
+                ctx.rectangle(x, y + font_size * 0.4, cell, 2).fill()
         ctx.restore()
         self.draw_overlays(ctx)
 

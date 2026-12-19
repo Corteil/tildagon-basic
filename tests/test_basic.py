@@ -477,6 +477,39 @@ def test_cursor_flash():
     assert not a._prompt()                       # running: no cursor to flash
 
 
+def test_monospaced():
+    a = new()
+    a.term.clear()
+    a.basic.enter('PRINT "IWIW"')
+    finish(a)
+    a._set_typed("MI")
+    a.pos = 1                                    # cursor on the I
+    a.cursor = "BLOCK"
+    a.blink = 0
+    d = DrawLog()
+    a.draw(d)
+    cols = a.font[3]
+    cell = 160 / cols
+    rows = {}
+    for x, y, ch in d.texts:
+        rows.setdefault(y, []).append((x, ch))
+    by_text = {"".join(ch for _x, ch in sorted(r)): sorted(r) for r in rows.values()}
+    row = by_text["IWIW"]
+    xs = [x for x, _ch in row]
+    assert all(abs((xs[k + 1] - xs[k]) - cell) < 1e-9 for k in range(3)), xs
+    assert abs(xs[0] - (-80 + cell / 2)) < 1e-9          # first column centred in its cell
+    block = [r for r in d.rects if r[2] == cell]
+    assert len(block) == 1                                 # one cell wide, whatever the letter
+    typed = [r for k, r in by_text.items() if k.startswith("M")][0]   # the line being typed
+    m_x = [x for x, ch in typed if ch == "M"][0]
+    assert abs(block[0][0] - (m_x + cell / 2)) < 1e-9    # the cell after M: on the I
+    a.cursor = "LINE"
+    a._set_typed("W")
+    d = DrawLog()
+    a.draw(d)
+    assert [r for r in d.rects if r[3] == 2][0][2] == cell
+
+
 def test_wait():
     a = new()
     a.basic.enter("10 WAIT 500 : PRINT 1")
@@ -577,10 +610,29 @@ def test_start_screen():
 
 
 class Ctx:
-    LEFT = MIDDLE = 0
+    LEFT = MIDDLE = CENTER = 0
 
     def __getattr__(self, name):
         return lambda *args: self
+
+
+class DrawLog(Ctx):
+    """Records where each character and rectangle is drawn."""
+
+    def __init__(self):
+        self.texts, self.rects, self.at = [], [], (0, 0)
+
+    def move_to(self, x, y):
+        self.at = (x, y)
+        return self
+
+    def text(self, s):
+        self.texts.append((self.at[0], self.at[1], s))
+        return self
+
+    def rectangle(self, x, y, w, h):
+        self.rects.append((x, y, w, h))
+        return self
 
     def text_width(self, s):
         return 8.0 * len(s)
