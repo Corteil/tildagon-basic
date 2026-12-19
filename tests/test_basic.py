@@ -642,6 +642,39 @@ def test_scroll_and_pick():
     assert a.typed == a.last
 
 
+def test_scroll_ends():
+    a = new()
+    for n in range(1, 151):
+        a.basic.enter("%d REM %d" % (n, n))
+    a.term.clear()
+    a.basic.enter("LIST")
+    finish(a)
+    t = a.term
+    assert "1 REM 1" in t.lines and "150 REM 150" in t.lines, t.lines[:3]   # nothing lost
+    for _ in range(200):
+        a._key("TRIANGLE")
+        if t.selected() == "1 REM 1":
+            break
+    assert t.selected() == "1 REM 1"                 # the first line can be picked
+    first = t.lines[0]
+    for _ in range(5):                               # up to the very first line
+        if t.selected() == first:
+            break
+        a._key("UP")
+    assert t.selected() == first
+    a._key("UP")                                     # past the top: round to the bottom
+    assert t.scroll == 0
+    a._key("DOWN")                                   # past the bottom: round to the top
+    assert t.selected() == first
+    for _ in range(5):
+        if t.selected() == "1 REM 1":
+            break
+        a._key("DOWN")
+    assert t.selected() == "1 REM 1"
+    a._key("ENTER")
+    assert a.typed == "1 REM 1"
+
+
 def test_mono_font():
     import tb.app as tb_app
     tb_app._mono.clear()

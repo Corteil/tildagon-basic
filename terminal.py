@@ -5,7 +5,7 @@ Lines are kept whole and wrapped when shown, so a new text size re-wraps them.
 
 COLS = 18
 ROWS = 9
-KEEP = 100           # lines kept
+KEEP = 2500          # lines kept: a whole 2000-line LIST and some
 LONGEST = 240        # a line longer than this is split when written
 
 
@@ -44,8 +44,14 @@ class Terminal:
         return sum((len(l) - 1) // self.cols + 1 if l else 1 for l in self.lines)
 
     def page(self, up, n=4):
-        most = max(0, self._count() - self.rows)
-        self.scroll = max(0, min(most, self.scroll + (n if up else -n)))
+        """Scroll back (up) or forward n rows. Goes as far as the first row
+        sitting on the window's bottom (highlighted) row; past either end it
+        carries on from the other end."""
+        most = max(0, self._count() - 1)
+        if up:
+            self.scroll = 0 if self.scroll >= most else min(most, self.scroll + n)
+        else:
+            self.scroll = most if self.scroll <= 0 else max(0, self.scroll - n)
 
     def selected(self):
         """While scrolled back: the line shown on the window's bottom row

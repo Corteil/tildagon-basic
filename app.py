@@ -298,8 +298,8 @@ class BasicApp(app.App):
             self.pos = min(len(self.typed), self.pos + 1)
         elif name == "UP" and self.term.scroll:
             self.term.page(True, 1)              # scrolled back: a line at a time
-        elif name == "DOWN" and self.term.scroll:
-            self.term.page(False, 1)
+        elif name == "DOWN" and (self.term.scroll or not self.typed):
+            self.term.page(False, 1)             # at the bottom: round to the top
         elif name == "UP":
             self._set_typed(self.last)
         elif name in PAGE_KEYS:                  # shape keys: half a window

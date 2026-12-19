@@ -29,8 +29,9 @@ For the example programs, see [Examples](#examples).
 | Badge A / D, or joystick up / down | Scroll the screen |
 
 While scrolled back, the bottom row of the window is highlighted; ENTER on a
-program line (from `LIST`) puts it on the prompt to change. Typing anything
-goes back to the bottom.
+program line (from `LIST`) puts it on the prompt to change. Past the top it
+carries on from the bottom, and past the bottom from the top. Typing anything
+goes back to the bottom. The screen keeps the last 2500 lines.
 
 A line number on its own deletes that line. `EDIT 20` puts line 20 on the
 prompt to change; ENTER stores it, ESC leaves it as it was.
