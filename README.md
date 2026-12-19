@@ -9,6 +9,7 @@ A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
     mpremote reset
 
 The keyboard needs its own driver running (it installs itself when plugged in).
+For the example programs, see [Examples](#examples).
 
 ## Keys
 
@@ -22,26 +23,6 @@ The keyboard needs its own driver running (it installs itself when plugged in).
 
 A line number on its own deletes that line.
 
-## Settings
-
-Type `SETTINGS` for the settings menu. UP / DOWN (or badge A / D) pick a line,
-LEFT / RIGHT or ENTER (badge E / B / C) change it, ESC (badge F) goes back.
-Whatever was on the screen comes back when you leave.
-
-| Page | Setting | Choices |
-|---|---|---|
-| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
-| FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
-| SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
-| TURTLE | SPEED | 0 to 10, the speed each program starts with |
-
-The badge has one typeface built in, so FONT sets size and colour. A port with
-the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
-and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
-program change the sound until you leave the app. With SD CARD chosen and no
-card in, `SAVE`, `LOAD` and `DIR` say `?NO SD CARD`.
-
 ## Saving and loading
 
     SAVE MYGAME      saves the program in memory as MYGAME.bas
@@ -52,36 +33,58 @@ card in, `SAVE`, `LOAD` and `DIR` say `?NO SD CARD`.
     DELETE MYGAME    removes the saved file (the program in memory stays)
     NEW              clears the program in memory
 
-Programs go in `/basic`, or `/sdcard/basic` if SETTINGS > FILES says SD CARD.
+Programs go in `/basic` (outside the app folder, so updates keep them), or
+`/sdcard/basic` if SETTINGS > FILES says SD CARD.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time the app starts.
 
 ## Language
 
-Commands: `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`, `LOAD name`, `DIR`, `HELP`,
-`DELETE name`, `AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
+Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
+`LOAD name`, `DIR`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
+`AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that
 program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
-Programs are saved in `/basic`, outside the app folder.
 
-Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `DIM`,
-`DATA`, `READ`, `RESTORE [line]`,
-`GOTO`, `GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `WAIT ms`, `PAUSE ms`, `REM`, `END`.
-Separate statements with `:`.
+Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
+`GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`,
+`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`.
+Separate statements with `:`. `GOTO` and `GOSUB` take an expression
+(`GOTO 100 + R * 10`).
 
-Programs can be up to 2000 lines (a 2000-line program uses about 620 KB
-once it runs; `?OUT OF MEMORY` if the badge hasn't room).
+Keywords need a space or symbol after them (`FOR I=1 TO 10`). Variable names
+are up to 32 characters; there is no declaring.
 
-Variables hold numbers, names up to 32 characters. Keywords need a space or
-symbol after them (`FOR I=1 TO 10`).
+### Numbers
 
-Maths: `+ - * / ^ MOD`, `= <> < > <= >=`, `AND OR NOT`, `TRUE` (1), `FALSE` (0), `INT ABS SQR SIN COS ATN PI`,
-`RND(n)` (1 to n), `RND()` (0 to 1). Angles are radians.
+Maths: `+ - * / ^ MOD`, `= <> < > <= >=`, `AND OR NOT`, `TRUE` (1), `FALSE` (0),
+`INT ABS SQR SIN COS ATN PI`, `RND(n)` (1 to n), `RND()` (0 to 1). Angles are radians.
 
-Arrays: `DIM A(10)`, `DIM N$(5)`, `DIM M(8,8)`; subscripts start at 0, up to
-1000 elements in all. `INKEY$` gives the next key pressed, or "".
+### Text
+
+Names ending in `$` hold text (up to 255 characters): `A$ = "HI"`, `INPUT N$`.
+Join with `+`, compare with `=` `<>` `<` `>` (case matters: use `UPPER$` to
+compare typed words). `LEN(A$)`, `LEFT$(A$,n)`, `RIGHT$(A$,n)`,
+`MID$(A$,first[,n])`, `UPPER$(A$)`, `LOWER$(A$)`, `INSTR([start,] A$, B$)`
+(where B$ starts in A$, from 1; 0 if it isn't there). `STR$(n)` turns a number
+into text and `VAL(A$)` text into a number (0 if it isn't one). `INKEY$` gives
+the next key pressed, or "".
+
+### Arrays and DATA
+
+`DIM A(10)`, `DIM N$(5)`, `DIM M(8,8)`; subscripts start at 0, up to 1000
+elements in all.
+
+`DATA` holds quoted text and numbers (`DATA "CAVE", 3, -1`); `READ A$, N`
+takes the next ones in order, and `RESTORE` starts again from the first, or
+`RESTORE 2000` from that line. `?OUT OF DATA` when there are none left.
+
+### Size
+
+Programs can be up to 2000 lines. `RUN` takes about 330 bytes a line, so a
+2000-line program uses about 620 KB; `?OUT OF MEMORY` if the badge hasn't room.
 
 ## Badge commands
 
@@ -124,6 +127,28 @@ An I2S amp cannot be detected: with none fitted, the commands run silently.
 
 `BUZZ` or `BUZZ ms`. `GPSFIX`, `LAT`, `LON`, `SPEED_KN`, `BEARING`.
 
+## Settings
+
+Type `SETTINGS` for the settings menu. UP / DOWN (or badge A / D) pick a line,
+LEFT / RIGHT or ENTER (badge E / B / C) change it, ESC (badge F) goes back.
+Whatever was on the screen comes back when you leave.
+
+| Page | Setting | Choices |
+|---|---|---|
+| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
+| FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
+| SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
+| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| TURTLE | SPEED | 0 to 10, the speed each program starts with |
+
+The badge has one typeface built in, so FONT sets size and colour. A port with
+the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
+and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
+program change the sound until you leave the app. With SD CARD chosen and no
+card in, `SAVE`, `LOAD`, `DIR` and `DELETE` say `?NO SD CARD`. The SD card
+appears about 20 seconds after the badge starts, so an `AUTORUN` program on
+it is not offered if the app opens before then.
+
 ## Examples
 
 `examples/` holds programs to try. Copy them to `/basic` on the badge:
@@ -152,13 +177,3 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
     python3 tests/test_settings.py
 
 Runs on a PC with stand-ins for the badge modules.
-
-## Text variables
-
-Names ending in `$` hold text (up to 255 characters): `A$ = "HI"`, `INPUT N$`.
-Join with `+`, compare with `=` `<>` `<` `>`. `LEN(A$)`, `LEFT$(A$,n)`,
-`RIGHT$(A$,n)`, `MID$(A$,first,n)`, `UPPER$(A$)`, `LOWER$(A$)`,
-`INSTR([start,] A$, B$)` (where B$ starts in A$, from 1; 0 if it isn't there).
-`DATA` holds quoted text and numbers (`DATA "CAVE", 3, -1`); `READ` takes them
-in order and `RESTORE` starts again, or from a line. `STR$(n)` turns a number into text and
-`VAL(A$)` turns text into a number (0 if it isn't one). Other names hold numbers; no declaring.
