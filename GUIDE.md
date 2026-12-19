@@ -229,9 +229,11 @@ Change the ring colour by tilting the badge:
 `SAVE` replaces a file with the same name without asking, and `DELETE` removes
 one without asking. `DELETE` leaves the program in memory alone; `NEW` clears that.
 
-Programs are saved on the badge, or on an SD card if you choose that in
-`SETTINGS`. With no card in, `SAVE`, `LOAD`, `DIR` and `DELETE` say
-`?NO SD CARD`. The card appears about 20 seconds after the badge starts.
+Programs are saved on the SD card whenever one is in, and on the badge
+otherwise, so `DIR` shows the card's programs while it is in. The card appears
+about 20 seconds after the badge starts. `SETTINGS` can fix programs to the
+badge or the card; with SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR`
+and `DELETE` say `?NO SD CARD`.
 
 Programs can be up to 2000 lines. If the badge runs out of room, you see
 `?OUT OF MEMORY`.
@@ -249,7 +251,7 @@ the screen you were on comes back.
 | FONT | SIZE | SMALL, MEDIUM or LARGE text |
 | FONT | COLOUR | GREEN, AMBER, WHITE or CYAN |
 | SOUND | VOLUME, PORT, PINS | The same as `VOLUME`, `SOUNDPORT` and `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | BADGE or SD CARD |
+| FILES | SAVE TO | AUTO (the SD card if one is in), BADGE or SD CARD |
 | TURTLE | SPEED | The turtle speed each program starts with |
 
 The badge remembers these each time TildaBASIC starts.

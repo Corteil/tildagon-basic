@@ -37,8 +37,9 @@ A line number on its own deletes that line.
     DELETE MYGAME    removes the saved file (the program in memory stays)
     NEW              clears the program in memory
 
-Programs go in `/basic` (outside the app folder, so updates keep them), or
-`/sdcard/basic` if SETTINGS > FILES says SD CARD.
+Programs go on the SD card (`/sdcard/basic`) whenever one is in, and on the
+badge (`/basic`) otherwise. Both are outside the app folder, so updates keep
+them. SETTINGS > FILES can fix them to one place instead.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time the app starts.
 
@@ -142,16 +143,18 @@ Whatever was on the screen comes back when you leave.
 | FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| FILES | SAVE TO | AUTO (SD card if one is in, else the badge), BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
 | TURTLE | SPEED | 0 to 10, the speed each program starts with |
 
 The badge has one typeface built in, so FONT sets size and colour. A port with
 the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
 and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
-program change the sound until you leave the app. With SD CARD chosen and no
-card in, `SAVE`, `LOAD`, `DIR` and `DELETE` say `?NO SD CARD`. The SD card
-appears about 20 seconds after the badge starts, so an `AUTORUN` program on
-it is not offered if the app opens before then.
+program change the sound until you leave the app. AUTO (the usual) decides
+each time you save, load or list, so programs on the badge are not shown while
+a card is in. With SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR` and
+`DELETE` say `?NO SD CARD`. The SD card appears about 20 seconds after the
+badge starts, so before then AUTO uses the badge, and an `AUTORUN` program on
+the card is not offered.
 
 ## Examples
 

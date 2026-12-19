@@ -19,6 +19,29 @@ MAX_TEXT = 255
 MAX_CELLS = 1000             # in all arrays together
 
 
+AUTO_DIR = "auto"            # programs on the SD card if one is in, else the badge
+SD_DIR, BADGE_DIR = "/sdcard/basic", "/basic"
+
+
+def sd_mounted():
+    """Is an SD card mounted at /sdcard? (An empty /sdcard folder does not count.)"""
+    try:
+        import vfs
+    except ImportError:
+        vfs = None
+    if vfs is not None:
+        try:
+            return any(p == "/sdcard" for _fs, p in vfs.mount())
+        except Exception:
+            pass
+    import os
+    try:
+        os.stat("/sdcard")
+        return True
+    except OSError:
+        return False
+
+
 def is_alpha(c):
     return "A" <= c <= "Z" or "a" <= c <= "z"
 
@@ -221,9 +244,9 @@ class Line:
 
 
 class Interpreter:
-    def __init__(self, host, directory="/basic"):
+    def __init__(self, host, directory=AUTO_DIR):
         self.host = host
-        self.dir = directory
+        self.dir = directory     # a folder, or AUTO_DIR
         self.program = {}        # line number -> source text
         self.vars = {}
         self.arrays = {}
@@ -416,14 +439,21 @@ class Interpreter:
             raise BasicError("BAD NAME")
         return "%s/%s.bas" % (self.dir, name)
 
+    @property
+    def dir(self):
+        """Where programs are now: with AUTO_DIR, the SD card whenever it is in."""
+        if self._dir == AUTO_DIR:
+            return SD_DIR if sd_mounted() else BADGE_DIR
+        return self._dir
+
+    @dir.setter
+    def dir(self, value):
+        self._dir = value
+
     def _check_dir(self):
-        """Programs on the SD card need the card."""
-        if self.dir.startswith("/sdcard/"):
-            import os
-            try:
-                os.stat("/sdcard")
-            except OSError:
-                raise BasicError("NO SD CARD")
+        """Programs set to go on the SD card need the card."""
+        if self._dir.startswith("/sdcard/") and not sd_mounted():
+            raise BasicError("NO SD CARD")
 
     def save(self, path):
         import os

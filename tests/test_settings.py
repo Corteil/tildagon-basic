@@ -99,32 +99,43 @@ def test_sound():
 
 
 def test_files():
-    a = fresh()
-    a.open_settings()
-    key(a, "UP")                             # wraps to DONE
-    assert a.setup.rows()[-1][2]
-    key(a, "UP")                             # TURTLE
-    key(a, "UP")
-    assert a.setup.rows()[a.setup.at][0] == "FILES"
-    key(a, "ENTER")                          # FILES
-    real = os.stat
-    os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+    import tb.basic as tbb
+    card = [False]                           # is an SD card in?
+    real = tbb.sd_mounted
+    tbb.sd_mounted = tb_app.sd_mounted = lambda: card[0]
     try:
-        before = a.basic.dir
-        key(a, "RIGHT")
-        assert a.basic.dir == before and a.setup.message == "NO SD CARD"
-        assert "tildabasic.files" not in store
-        os.stat = lambda p: 0 if p == "/sdcard" else real(p)
-        key(a, "RIGHT")
+        a = fresh()
+        assert a.prefs["files"] == "AUTO"
+        a.basic.dir = tbb.AUTO_DIR               # as on the badge
+        assert a.basic.dir == "/basic"           # AUTO, no card: the badge
+        card[0] = True
+        assert a.basic.dir == "/sdcard/basic"    # AUTO, card in: the SD card
+        card[0] = False
+        a.open_settings()
+        key(a, "UP")                             # wraps to DONE
+        assert a.setup.rows()[-1][2]
+        key(a, "UP")                             # TURTLE
+        key(a, "UP")
+        assert a.setup.rows()[a.setup.at][0] == "FILES"
+        key(a, "ENTER")                          # FILES
+        key(a, "RIGHT")                          # AUTO -> BADGE
+        assert a.basic.dir == "/basic" and store["tildabasic.files"] == "BADGE"
+        card[0] = True
+        assert a.basic.dir == "/basic"           # BADGE stays on the badge
+        card[0] = False
+        key(a, "RIGHT")                          # SD CARD refused: on round to AUTO
+        assert a.setup.message == "NO SD CARD" and store["tildabasic.files"] == "AUTO"
+        card[0] = True
+        key(a, "LEFT")                           # AUTO -> SD CARD (wraps), card in
         assert a.basic.dir == "/sdcard/basic" and store["tildabasic.files"] == "SD CARD"
-        os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+        card[0] = False
         key(a, "ESCAPE")
         key(a, "ESCAPE")
         a.term.clear()
         a.basic.enter("DIR")
-        assert out(a) == "?NO SD CARD", out(a)
+        assert out(a) == "?NO SD CARD", out(a)   # SD CARD chosen, card gone
     finally:
-        os.stat = real
+        tbb.sd_mounted = tb_app.sd_mounted = real
 
 
 def test_turtle_speed():
