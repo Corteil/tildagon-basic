@@ -7,10 +7,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_basic as tb                                  # noqa: E402  (fake badge modules)
 
 EXAMPLES = os.path.join(tb.ROOT, "examples")
-INPUTS = {"HELLO": ["BRIAN"], "GUESS": [str(n) for n in range(1, 101)]}
+INPUTS = {"HELLO": ["BRIAN"], "GUESS": [str(n) for n in range(1, 101)],
+          "ADVENTURE": ["help", "w", "get torch", "s", "w", "look", "take the fuse", "e", "s",
+                        "w", "s", "get key", "i", "n", "go west", "use fuse"]}
 
 
-def run_example(name, frames=3000):
+def run_example(name, frames=6000):
     a = tb.new()
     os.makedirs(a.basic.dir)
     shutil.copy(os.path.join(EXAMPLES, name + ".bas"), a.basic.dir)
@@ -28,8 +30,9 @@ def run_example(name, frames=3000):
         a.update(10)
         tb.now[0] += 10
     text = tb.out(a)
-    assert not any(l.startswith("?") for l in text.split("\n")), (name, text)
-    assert all(len(l) < 18 for l in text.split("\n") if "?" not in l), (name, text)
+    lines = text.split("\n")
+    assert not any(l.startswith("?") and l[1:2] != " " for l in lines), (name, text)   # errors
+    assert all(len(l) < 18 for l in lines if "? " not in l), (name, text)   # not input lines
     return a, text.replace("\n", "")
 
 
@@ -41,6 +44,9 @@ def test_all():
         print("ok", name, "|", text[:70])
     assert "NAIRB" in run_example("HELLO")[1]
     assert "GUESSES" in run_example("GUESS")[1]
+    a, text = run_example("ADVENTURE")
+    assert "PITCH DARK" not in text and "SHED IS LOCKED" in text and text.endswith("WON IN 16 MOVES")
+    assert not a.basic.running and a.badge.ring
     assert "DONE" in run_example("TUNE")[1]
     assert len(run_example("SPIRAL")[0].badge.shapes) == 120
     assert run_example("RAINBOW")[0].basic.running          # still going

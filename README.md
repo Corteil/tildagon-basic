@@ -67,8 +67,12 @@ program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 Programs are saved in `/basic`, outside the app folder.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `DIM`,
+`DATA`, `READ`, `RESTORE [line]`,
 `GOTO`, `GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `WAIT ms`, `PAUSE ms`, `REM`, `END`.
 Separate statements with `:`.
+
+Programs can be up to 2000 lines (a 2000-line program uses about 620 KB
+once it runs; `?OUT OF MEMORY` if the badge hasn't room).
 
 Variables hold numbers, names up to 32 characters. Keywords need a space or
 symbol after them (`FOR I=1 TO 10`).
@@ -139,6 +143,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 | `STAR` | `CIRCLE`, `LINE` and a `GOSUB` |
 | `TILT` | `TILTX`/`TILTY` and `BUZZ`: roll a ball (ESC stops) |
 | `TUNE` | `NOTE` and the ring: Twinkle Twinkle Little Star |
+| `ADVENTURE` | `DATA`, `READ`, `UPPER$`, `INSTR`: *Lights Out*, a tiny text adventure (type HELP) |
 
 ## Tests
 
@@ -152,5 +157,8 @@ Runs on a PC with stand-ins for the badge modules.
 
 Names ending in `$` hold text (up to 255 characters): `A$ = "HI"`, `INPUT N$`.
 Join with `+`, compare with `=` `<>` `<` `>`. `LEN(A$)`, `LEFT$(A$,n)`,
-`RIGHT$(A$,n)`, `MID$(A$,first,n)`. `STR$(n)` turns a number into text and
+`RIGHT$(A$,n)`, `MID$(A$,first,n)`, `UPPER$(A$)`, `LOWER$(A$)`,
+`INSTR([start,] A$, B$)` (where B$ starts in A$, from 1; 0 if it isn't there).
+`DATA` holds quoted text and numbers (`DATA "CAVE", 3, -1`); `READ` takes them
+in order and `RESTORE` starts again, or from a line. `STR$(n)` turns a number into text and
 `VAL(A$)` turns text into a number (0 if it isn't one). Other names hold numbers; no declaring.
