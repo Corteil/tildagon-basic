@@ -1,4 +1,4 @@
-"""Tiny BASIC interpreter. No badge imports: hardware goes through `host`."""
+"""TildaBASIC interpreter. No badge imports: hardware goes through `host`."""
 import math
 
 try:
