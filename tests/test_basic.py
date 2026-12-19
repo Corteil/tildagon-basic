@@ -573,6 +573,37 @@ def test_procs():
     assert "BAD DEF" in out(a)
 
 
+def test_rows_past_window():
+    a = new()
+    t = a.term
+    t.clear()
+    for k in range(30):
+        t.write("L%d\n" % k)
+    rows = t.view("", True, None, 3)                 # at the bottom: 3 extra above only
+    assert t.window_at == 3 and len(rows) == t.rows + 3
+    assert rows[t.window_at] == "L%d" % (31 - t.rows)
+    t.scroll = 5                                     # paged back: rows below come too
+    rows = t.view("", True, None, 3)
+    assert t.window_at == 3 and len(rows) == t.rows + 6
+    t.scroll = 0
+    assert t.view("", True, None, 0) == t.view("", True)   # extra 0: as before
+    a.term.clear()
+    a.term.write("ONE\n")                            # short screen: nothing above
+    rows = t.view("", True, None, 3)
+    assert t.window_at == 0 and rows[0] == "ONE"
+    # drawn: the window stays put, extra rows go on past it
+    for k in range(30):
+        t.write("R%d\n" % k)
+    d = DrawLog()
+    a.draw(d)
+    _, size, step, cols, nrows = a.font
+    top = -(nrows - 1) * step / 2
+    ys = sorted({y for x, y, ch in d.texts})
+    assert min(ys) < top - step / 2                  # rows above the window
+    assert any(abs(y - top) < 1e-9 for y in ys)      # the window's first row in place
+    assert min(ys) > -120 - step                     # but not far off the screen
+
+
 def test_mono_font():
     import tb.app as tb_app
     tb_app._mono.clear()

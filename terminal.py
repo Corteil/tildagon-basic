@@ -13,6 +13,7 @@ class Terminal:
     def __init__(self):
         self.cols, self.rows = COLS, ROWS
         self.cursor_at = None
+        self.window_at = 0
         self.clear()
 
     def clear(self):
@@ -45,10 +46,12 @@ class Terminal:
         most = max(0, self._count() - self.rows)
         self.scroll = max(0, min(most, self.scroll + (4 if up else -4)))
 
-    def view(self, typed, prompt=True, cursor=None):
+    def view(self, typed, prompt=True, cursor=None, extra=0):
         """The rows to show, with the line being typed. Sets cursor_at to
         (row, column) of the cursor in them (at `cursor` in typed, else its end),
-        or None when it is not on screen."""
+        or None when it is not on screen. With extra, up to that many rows
+        either side of the window come too; window_at is where the window's
+        first row is in the list."""
         lines = self.lines
         last = lines[-1]
         self.cursor_at = None
@@ -59,7 +62,7 @@ class Terminal:
             crow, ccol = at // self.cols, at % self.cols
         else:
             rows = [last] if last else []
-        need = self.rows + self.scroll
+        need = self.rows + self.scroll + extra
         i = len(lines) - 2
         while i >= 0 and len(rows) < need:
             before = self._wrap(lines[i])
@@ -70,4 +73,6 @@ class Terminal:
         start = max(0, end - self.rows)
         if prompt and start <= crow < end:
             self.cursor_at = (crow - start, ccol)
-        return rows[start:end]
+        first = max(0, start - extra)
+        self.window_at = start - first
+        return rows[first:min(len(rows), end + extra)]

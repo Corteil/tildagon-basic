@@ -17,6 +17,7 @@ RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
 TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
+SCREEN_HALF = 120                     # px from the centre to the screen's edge
 MONO_FILE, MONO_NAME = "fonts/cousine.ctxf", "Cousine Regular"
 _mono = {}                            # the loaded font, kept for the whole badge session
 
@@ -418,7 +419,10 @@ class BasicApp(app.App):
         ctx.rgb(*self.ink)
         prompt = self._prompt()
         top = -(rows - 1) * step / 2
-        view = self.term.view(self.typed, prompt, self.pos)
+        # rows above and below the window carry on to the screen's edge
+        extra = int((SCREEN_HALF - rows * step / 2) // step) + 1
+        view = self.term.view(self.typed, prompt, self.pos, extra)
+        top -= self.term.window_at * step          # the list starts above the window
         if mono:                                   # each row in one go
             ctx.text_align = ctx.LEFT
             for i, row in enumerate(view):
@@ -430,6 +434,7 @@ class BasicApp(app.App):
                 for c, ch in enumerate(row):
                     if ch != " ":
                         ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
+        top += self.term.window_at * step          # back to the window's first row
         if self.term.cursor_at and not self.blink:
             r, c = self.term.cursor_at
             row = view[r]
