@@ -114,14 +114,14 @@ class BasicApp(app.App):
     def open_settings(self):
         b = self.badge
         self.saved = (self.term.lines[:], self.term.scroll, self.term.cols, self.typed,
-                      b.shapes[:], b.pen, (b.tx, b.ty, b.heading, b.down, b.turtle))
+                      b.shapes[:], b.pen, (b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden))
         self.setup = setup_menu.Menu(self.prefs, self._apply)
         b.dirty = True
 
     def close_settings(self):
         b = self.badge
         lines, scroll, cols, self.typed, b.shapes, b.pen, turtle = self.saved
-        b.tx, b.ty, b.heading, b.down, b.turtle = turtle
+        b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden = turtle
         self.term.lines = lines
         self.term.scroll = scroll if cols == self.term.cols else 0   # re-wrapped: bottom
         self.setup = self.saved = None
@@ -165,6 +165,8 @@ class BasicApp(app.App):
                 except OSError:
                     raise BasicError("NO SD CARD")
             self.basic.dir = path
+        elif name == "speed":
+            b.start_speed = b.speed = value
         elif name == "test":
             b.tone(523, 150)
 
@@ -231,6 +233,7 @@ class BasicApp(app.App):
         self.badge.sound.pump()
         self.idle += delta
         dirty, self.badge.dirty = self.badge.dirty, False
+        dirty = dirty or self.badge.anim is not None
         if dirty or self.idle >= REDRAW_MS:
             self.idle = 0
             return True
@@ -238,14 +241,13 @@ class BasicApp(app.App):
 
     # ---- drawing ---------------------------------------------------------
 
-    def _draw_turtle(self, ctx):
-        t = self.badge
-        a = math.radians(t.heading)
+    def _draw_turtle(self, ctx, x, y, heading):
+        a = math.radians(heading)
         fx, fy = math.sin(a), -math.cos(a)          # the way it faces
         ctx.rgb(1, 1, 0).begin_path()
-        ctx.move_to(t.tx + 8 * fx, t.ty + 8 * fy)
-        ctx.line_to(t.tx - 5 * fx - 5 * fy, t.ty - 5 * fy + 5 * fx)
-        ctx.line_to(t.tx - 5 * fx + 5 * fy, t.ty - 5 * fy - 5 * fx)
+        ctx.move_to(x + 8 * fx, y + 8 * fy)
+        ctx.line_to(x - 5 * fx - 5 * fy, y - 5 * fy + 5 * fx)
+        ctx.line_to(x - 5 * fx + 5 * fy, y - 5 * fy - 5 * fx)
         ctx.close_path().fill()
 
     def draw(self, ctx):
@@ -256,6 +258,7 @@ class BasicApp(app.App):
             ctx.restore()
             self.draw_overlays(ctx)
             return
+        tx, ty, heading, growing = self.badge.pose()
         for shape in self.badge.shapes:
             r, g, b = shape[0]
             ctx.rgb(r / 255, g / 255, b / 255)
@@ -263,13 +266,14 @@ class BasicApp(app.App):
             if kind == "p":
                 ctx.rectangle(shape[2] - 1, shape[3] - 1, 3, 3).fill()
             elif kind == "l":
+                x2, y2 = (tx, ty) if shape is growing else (shape[4], shape[5])
                 ctx.begin_path()
-                ctx.move_to(shape[2], shape[3]).line_to(shape[4], shape[5]).stroke()
+                ctx.move_to(shape[2], shape[3]).line_to(x2, y2).stroke()
             else:
                 ctx.begin_path()
                 ctx.arc(shape[2], shape[3], shape[4], 0, 6.2832, False).stroke()
-        if self.badge.turtle:
-            self._draw_turtle(ctx)
+        if self.badge.turtle and not self.badge.hidden:
+            self._draw_turtle(ctx, tx, ty, heading)
         _, font_size, step, _, rows = self.font
         ctx.font_size = font_size
         ctx.text_align = ctx.LEFT

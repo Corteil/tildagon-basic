@@ -100,7 +100,9 @@ def test_files():
     a.open_settings()
     key(a, "UP")                             # wraps to DONE
     assert a.setup.rows()[-1][2]
+    key(a, "UP")                             # TURTLE
     key(a, "UP")
+    assert a.setup.rows()[a.setup.at][0] == "FILES"
     key(a, "ENTER")                          # FILES
     real = os.stat
     os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
@@ -120,6 +122,17 @@ def test_files():
         assert out(a) == "?NO SD CARD", out(a)
     finally:
         os.stat = real
+
+
+def test_turtle_speed():
+    a = fresh()
+    a.open_settings()
+    for k in ("UP", "UP", "ENTER", "RIGHT", "RIGHT", "RIGHT", "ESCAPE", "ESCAPE"):
+        key(a, k)                            # TURTLE > SPEED 0 -> 3
+    assert a.setup is None and store["tildabasic.speed"] == 3 and a.badge.speed == 3
+    a = tb.run("10 FD 90", new())            # a new start: speed 3 = 90 pixels a second
+    assert a.badge.speed == 3
+    assert new().badge.start_speed == 3
 
 
 def test_bad_store():

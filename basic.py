@@ -148,6 +148,7 @@ HOST_STATEMENTS = {
     "RT": ("right", 1), "PENUP": ("penup", 0), "PENDOWN": ("pendown", 0),
     "HOME": ("home", 0), "SETXY": ("setxy", 2), "SETH": ("seth", 1),
     "SHOWTURTLE": ("showturtle", 0), "HIDETURTLE": ("hideturtle", 0),
+    "SPEED": ("turtle_speed", 1),
 }
 # function name -> (host method, number of arguments)
 HOST_FUNCTIONS = {
@@ -641,7 +642,9 @@ class Interpreter:
             method, count = HOST_STATEMENTS[word]
             args = [num(a) for a in self._args(line, count)]
             self._end_of(line)
-            getattr(self.host, method)(*args)
+            ms = getattr(self.host, method)(*args)
+            if ms:                              # a turtle move being shown
+                self.wake = self.host.ticks_after(ms)
         else:
             raise BasicError("SYNTAX ERROR")
 

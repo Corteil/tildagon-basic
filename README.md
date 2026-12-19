@@ -34,6 +34,7 @@ Whatever was on the screen comes back when you leave.
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
 | FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| TURTLE | SPEED | 0 to 10, the speed each program starts with |
 
 The badge has one typeface built in, so FONT sets size and colour. A port with
 the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
@@ -84,12 +85,17 @@ Arrays: `DIM A(10)`, `DIM N$(5)`, `DIM M(8,8)`; subscripts start at 0, up to
 | `PLOT x,y`, `LINE x1,y1,x2,y2`, `CIRCLE x,y,r` | Draw; 0,0 is the centre, edges are about 120 away |
 | `FD n`, `BK n`, `LT deg`, `RT deg` | Turtle: forward, back, turn |
 | `PENUP`, `PENDOWN`, `HOME`, `SETXY x,y`, `SETH deg` | Turtle pen and position |
-| `SHOWTURTLE`, `HIDETURTLE` | Show or hide the turtle |
+| `SHOWTURTLE`, `HIDETURTLE` | Show or hide the turtle; hidden stays hidden until `SHOWTURTLE`, `CLS`, `RUN` or `NEW` |
+| `SPEED n` | Turtle speed: 0 draws at once, 1 (slow) to 10 animate each move |
 | `LED n,r,g,b` | Badge ring LED 1-12, or 0 for all |
 | `BUTTON("A")` | 1 while held: A-E, UP, DOWN, LEFT, RIGHT, or a key |
 | `TILTX`, `TILTY` | Accelerometer |
 
 The ring stays as you set it until `NEW`, `RUN` or leaving the app.
+
+With `SPEED` 1 to 10 the line grows and the turtle slides and turns: 30 pixels
+and 90 degrees a second at 1, ten times that at 10. The program waits for each
+move the way it waits for `WAIT`, so the badge keeps running and ESC stops it.
 
 ## Hexpansion LEDs (neopixels capability)
 
