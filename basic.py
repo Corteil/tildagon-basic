@@ -14,7 +14,7 @@ class BasicError(Exception):
 OPS2 = ("<=", ">=", "<>")
 OPS1 = "+-*/^()=<>,;:"
 DIGITS = "0123456789"
-MAX_LINES = 500
+MAX_LINES = 2000             # about 330 bytes each after RUN: 2000 leaves ~1 MB free
 MAX_TEXT = 255
 MAX_CELLS = 1000             # in all arrays together
 
@@ -294,7 +294,10 @@ class Interpreter:
             self.running = True
         except BasicError as e:
             self.host.out("?%s\n" % e)
-        except (OSError, MemoryError) as e:
+        except MemoryError:
+            self.code = []
+            self.host.out("?OUT OF MEMORY\n")
+        except OSError as e:
             self.host.out("?%s\n" % (e.__class__.__name__.upper()))
 
     def prefill(self):
@@ -338,7 +341,9 @@ class Interpreter:
         try:
             self.load(self._filename(name))
             self.run()
-        except (BasicError, OSError, MemoryError) as e:
+        except MemoryError:
+            self.host.out("?OUT OF MEMORY\n")
+        except (BasicError, OSError) as e:
             self.host.out("?%s\n" % e)
 
     def _store(self, text):

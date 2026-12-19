@@ -71,6 +71,9 @@ Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `DIM`,
 `GOTO`, `GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `WAIT ms`, `PAUSE ms`, `REM`, `END`.
 Separate statements with `:`.
 
+Programs can be up to 2000 lines (a 2000-line program uses about 620 KB
+once it runs; `?OUT OF MEMORY` if the badge hasn't room).
+
 Variables hold numbers, names up to 32 characters. Keywords need a space or
 symbol after them (`FOR I=1 TO 10`).
 

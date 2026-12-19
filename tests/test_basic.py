@@ -398,6 +398,26 @@ def test_case_and_instr():
     assert "MISMATCH" in out(run('10 PRINT UPPER$(1)'))
 
 
+def test_limits():
+    a = new()
+    for n in range(1, 2001):
+        a.basic.enter("%d X=%d" % (n, n))
+    assert len(a.basic.program) == 2000 and "PROGRAM FULL" not in out(a)
+    a.basic.enter("2001 END")
+    assert out(a).endswith("?PROGRAM FULL"), out(a)[-40:]
+    import tb.basic as tbb
+    real = tbb.tokenize
+    def full(text):
+        raise MemoryError
+    tbb.tokenize = full
+    try:
+        a.term.clear()
+        a.basic.enter("RUN")
+    finally:
+        tbb.tokenize = real
+    assert out(a) == "?OUT OF MEMORY" and not a.basic.running, out(a)
+
+
 def test_wait():
     a = new()
     a.basic.enter("10 WAIT 500 : PRINT 1")
