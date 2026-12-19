@@ -23,7 +23,8 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 | See the program | `LIST` |
 | Repeat your last command | UP |
 | Stop a program | ESC, or badge button F |
-| Scroll the screen | Badge buttons A and D |
+| Scroll the screen | TRIANGLE and CROSS (half a screen), or badge buttons A and D. Then UP and DOWN go a line at a time |
+| Change a line you can see | `LIST`, scroll until the line is highlighted, press ENTER |
 
 To make the text bigger or smaller, change its colour, or set where programs
 are saved, type `SETTINGS`. See [Settings](#settings).
@@ -64,6 +65,26 @@ A loop that calls a subroutine:
     40 END
     100 PRINT I; " SQUARED "; I * I
     110 RETURN
+
+A procedure is a subroutine with a name, so you don't have to remember line numbers:
+
+    10 PROC STARS
+    20 PRINT "HELLO"
+    30 PROC STARS
+    40 END
+    50 DEF PROC STARS
+    60 PRINT "*****"
+    70 ENDPROC
+
+`PROC STARS` runs the lines from `DEF PROC STARS` to `ENDPROC`, then carries on after the `PROC`. If the program runs into a `DEF PROC` by itself, it goes round it.
+
+## Lining things up
+
+The screen is monospaced, so columns line up. In `PRINT`, `TAB(n)` moves to column n (0 is the left edge) and `SPC(n)` prints n spaces:
+
+    10 PRINT "NAME"; TAB(10); "SCORE"
+    20 PRINT "ANN"; TAB(10); 120
+    30 PRINT "BOB"; TAB(10); 95
 
 ## Waiting
 
@@ -304,6 +325,7 @@ Type these at the prompt, not inside a program.
 | `LIST [n[-m]]` | Shows the program, one line, or a range of lines |
 | `NEW` | Erases the program, variables and screen |
 | `EDIT n` | Puts line n on the prompt to change. ESC leaves it as it was |
+| `RENUM [start[,step]]` | Numbers the lines 10, 20, 30... and fixes the `GOTO`s and `GOSUB`s to match |
 | `SAVE name` | Saves the program. `SD:name` or `FLASH:name` picks the place |
 | `LOAD name` | Loads a saved program, replacing the current one |
 | `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |
@@ -326,6 +348,9 @@ Type these at the prompt, not inside a program.
 | `GOTO n` | Jumps to line n |
 | `GOSUB n` | Calls the subroutine at line n |
 | `RETURN` | Goes back after the matching `GOSUB` |
+| `DEF PROC name` ... `ENDPROC` | Defines a procedure called `name` |
+| `PROC name` | Runs the procedure, then carries on |
+| `TAB(n)`, `SPC(n)` | In `PRINT`: move to column n, or print n spaces |
 | `FOR v = a TO b [STEP s]` | Starts a counting loop |
 | `NEXT [v]` | Goes round the loop again |
 | `DIM a(n[,m])` | Makes an array, with elements from 0 to n |

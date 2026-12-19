@@ -510,6 +510,227 @@ def test_monospaced():
     assert [r for r in d.rects if r[3] == 2][0][2] == cell
 
 
+def prog(lines):
+    a = new()
+    for line in lines:
+        a.basic.enter(line)
+    a.term.clear()
+    a.basic.enter("RUN")
+    finish(a)
+    return a
+
+
+def test_tab_spc():
+    a = prog(['10 PRINT "A";TAB(5);"B"', '20 PRINT SPC(3);"C"',
+              '30 PRINT "ABCDEFG";TAB(2);"D"', '40 PRINT TAB(4)', '50 PRINT "E"'])
+    assert out(a) == "A    B\n   C\nABCDEFG\n  D\n    \nE", repr(out(a))
+    a = prog(["10 PRINT TAB(-1)"])
+    assert "BAD TAB" in out(a)
+    a = prog(["10 X = TAB(3)"])
+    assert "SYNTAX ERROR" in out(a)                     # only in PRINT
+
+
+def test_renum():
+    a = new()
+    for line in ['5 REM GOTO 7', '7 IF X THEN 30 ELSE 12', '12 GOSUB 30 : RESTORE 31',
+                 '30 PRINT "GOTO 7" : GOTO 999', '31 DATA 1']:
+        a.basic.enter(line)
+    a.term.clear()
+    a.basic.enter("RENUM")
+    assert out(a) == "RENUMBERED"
+    assert a.basic.listing() == ['10 REM GOTO 7', '20 IF X THEN 40 ELSE 30',
+                                 '30 GOSUB 40 : RESTORE 50',
+                                 '40 PRINT "GOTO 7" : GOTO 999', '50 DATA 1'], a.basic.listing()
+    a.basic.enter("RENUM 100, 5")
+    assert sorted(a.basic.program) == [100, 105, 110, 115, 120]
+    assert a.basic.program[105] == "IF X THEN 115 ELSE 110"
+    a.term.clear()
+    a.basic.enter("RENUM 99990, 10")
+    assert out(a) == "?BAD RENUM" and 100 in a.basic.program
+
+
+def test_procs():
+    a = prog(['10 PROC HELLO', '20 PROC HELLO', '30 END',
+              '40 DEF PROC HELLO', '50 PRINT "HI"', '60 ENDPROC'])
+    assert out(a) == "HI\nHI", repr(out(a))
+    a = prog(['10 DEF PROC A : PRINT "A" : PROC B : ENDPROC',      # one line, nested
+              '20 DEF PROC B', '30 PRINT "B"', '40 ENDPROC',
+              '50 PROC A', '60 PRINT "END"'])
+    assert out(a) == "A\nB\nEND", repr(out(a))                     # DEFs are gone round
+    a = prog(['10 PROC NOPE'])
+    assert "NO PROC NOPE" in out(a)
+    a = prog(['10 ENDPROC'])
+    assert "ENDPROC WITHOUT PROC" in out(a)
+    a = prog(['10 GOSUB 30', '20 END', '30 ENDPROC'])
+    assert "ENDPROC WITHOUT PROC" in out(a)
+    a = prog(['10 DEF PROC X', '20 PRINT 1'])
+    assert "NO ENDPROC" in out(a)
+    a = prog(['10 DEF PROC X : ENDPROC', '20 DEF PROC X : ENDPROC'])
+    assert "TWICE" in out(a)
+    a = prog(['10 DEF PROC R', '20 PROC R', '30 ENDPROC', '40 PROC R'])
+    assert "PROC TOO DEEP IN 20" in out(a)
+    a = prog(['10 DEF X', '20 END'])
+    assert "BAD DEF" in out(a)
+
+
+def test_rows_past_window():
+    a = new()
+    t = a.term
+    t.clear()
+    for k in range(30):
+        t.write("L%d\n" % k)
+    rows = t.view("", True, None, 3)                 # at the bottom: 3 extra above only
+    assert t.window_at == 3 and len(rows) == t.rows + 3
+    assert rows[t.window_at] == "L%d" % (31 - t.rows)
+    t.scroll = 5                                     # paged back: rows below come too
+    rows = t.view("", True, None, 3)
+    assert t.window_at == 3 and len(rows) == t.rows + 6
+    t.scroll = 0
+    assert t.view("", True, None, 0) == t.view("", True)   # extra 0: as before
+    a.term.clear()
+    a.term.write("ONE\n")                            # short screen: nothing above
+    rows = t.view("", True, None, 3)
+    assert t.window_at == 0 and rows[0] == "ONE"
+    # drawn: the window stays put, extra rows go on past it
+    for k in range(30):
+        t.write("R%d\n" % k)
+    d = DrawLog()
+    a.draw(d)
+    _, size, step, cols, nrows = a.font
+    top = -(nrows - 1) * step / 2
+    ys = sorted({y for x, y, ch in d.texts})
+    assert min(ys) < top - step / 2                  # rows above the window
+    assert any(abs(y - top) < 1e-9 for y in ys)      # the window's first row in place
+    assert min(ys) > -120 - step                     # but not far off the screen
+
+
+def test_scroll_and_pick():
+    a = new()
+    for n in range(10, 310, 10):
+        a.basic.enter('%d PRINT "LINE %d"' % (n, n))
+    a.term.clear()
+    a.basic.enter("LIST")
+    finish(a)
+    t = a.term
+    half = t.rows // 2
+    a._key("TRIANGLE")                               # page up: half a window
+    assert t.scroll == half
+    a._key("UP")                                     # scrolled: UP is a line, not recall
+    assert t.scroll == half + 1 and a.typed == ""
+    a._key("DOWN")
+    a._key("CROSS")                                  # page down
+    assert t.scroll == 0
+    a._key("TRIANGLE")
+    picked = t.selected()
+    n = int(picked.split()[0])
+    d = DrawLog()
+    a.draw(d)                                        # the picked row is highlighted
+    assert any(r[2] == 164 for r in d.rects)
+    a._key("ENTER")                                  # ENTER: that line to change
+    assert t.scroll == 0 and a.typed == '%d PRINT "LINE %d"' % (n, n)
+    a._set_typed("")
+    t.write("> RUN\nHELLO\n")
+    a._key("TRIANGLE")
+    while t.selected() and t.selected()[:1].isdigit():
+        a._key("DOWN")
+    a._key("ENTER")                                  # not a program line: nothing to pick
+    assert a.typed == ""
+    a._key("X")                                      # typing goes back to the bottom
+    assert t.scroll == 0 and a.typed == "X"
+    a._set_typed("")
+    a._key("UP")                                     # at the bottom: UP recalls again
+    assert a.typed == a.last
+
+
+def test_scroll_ends():
+    a = new()
+    for n in range(1, 151):
+        a.basic.enter("%d REM %d" % (n, n))
+    a.term.clear()
+    a.basic.enter("LIST")
+    finish(a)
+    t = a.term
+    assert "1 REM 1" in t.lines and "150 REM 150" in t.lines, t.lines[:3]   # nothing lost
+    for _ in range(200):
+        a._key("TRIANGLE")
+        if t.selected() == "1 REM 1":
+            break
+    assert t.selected() == "1 REM 1"                 # the first line can be picked
+    first = t.lines[0]
+    for _ in range(5):                               # up to the very first line
+        if t.selected() == first:
+            break
+        a._key("UP")
+    assert t.selected() == first
+    a._key("UP")                                     # past the top: round to the bottom
+    assert t.scroll == 0
+    a._key("DOWN")                                   # past the bottom: round to the top
+    assert t.selected() == first
+    for _ in range(5):
+        if t.selected() == "1 REM 1":
+            break
+        a._key("DOWN")
+    assert t.selected() == "1 REM 1"
+    a._key("ENTER")
+    assert a.typed == "1 REM 1"
+
+
+def test_scroll_program_ends():
+    a = new()
+    t = a.term
+    for k in range(40):                              # older text above the listing
+        t.write("OLD %d\n" % k)
+    for n in range(10, 610, 10):
+        a.basic.enter("%d REM LINE %d" % (n, n))
+    t.write("> LIST\n")
+    a.basic.enter("LIST")
+    finish(a)
+    t.write("> LIST\n")                              # listed twice: the last one counts
+    a.basic.enter("LIST")
+    finish(a)
+    last = len(t.lines) - 1 - t.lines[::-1].index("10 REM LINE 10")
+    a._key("DOWN")                                   # bottom: straight to the first line
+    assert t.selected() == "10 REM LINE 10" and t.selected_index() == last
+    a._key("UP")                                     # past the first line: the bottom
+    assert t.scroll == 0
+    for _ in range(100):                             # paging up stops on the first line
+        a._key("TRIANGLE")
+        if t.selected() == "10 REM LINE 10":
+            break
+    assert t.selected_index() == last
+    a._key("TRIANGLE")                               # and then goes round
+    assert t.scroll == 0
+    a._key("CROSS")
+    assert t.selected_index() == last
+    a._key("ENTER")
+    assert a.typed == "10 REM LINE 10"
+
+
+def test_mono_font():
+    import tb.app as tb_app
+    tb_app._mono.clear()
+    loaded = []
+    class Mono(DrawLog):
+        def load_font_ctx(self, name, data):
+            loaded.append((name, len(data)))
+            return self
+        def text_width(self, s):
+            return 0.53 * 100 * len(s)               # at font_size 100, as measured
+    a = new()
+    a.basic.enter('PRINT "MWI"')
+    finish(a)
+    d = Mono()
+    a.draw(d)
+    assert loaded == [("Cousine Regular", 44622)], loaded
+    assert any(t[2].startswith("MWI") and t[0] == -80 for t in d.texts), d.texts[:4]
+    a.draw(Mono())
+    assert len(loaded) == 1                          # loaded once for the session
+    assert tb_app.mono_font(Ctx()) == ("Cousine Regular", 0.53)
+    tb_app._mono.clear()
+    assert tb_app.mono_font(Ctx()) is None           # firmware without load_font_ctx
+    tb_app._mono.clear()
+
+
 def test_wait():
     a = new()
     a.basic.enter("10 WAIT 500 : PRINT 1")
@@ -641,7 +862,12 @@ class Ctx:
     LEFT = MIDDLE = CENTER = 0
 
     def __getattr__(self, name):
+        if name == "load_font_ctx":          # only where a test gives one
+            raise AttributeError(name)
         return lambda *args: self
+
+    def text_width(self, s):
+        return 8.0 * len(s)
 
 
 class DrawLog(Ctx):
@@ -661,9 +887,6 @@ class DrawLog(Ctx):
     def rectangle(self, x, y, w, h):
         self.rects.append((x, y, w, h))
         return self
-
-    def text_width(self, s):
-        return 8.0 * len(s)
 
 
 if __name__ == "__main__":

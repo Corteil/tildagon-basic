@@ -17,8 +17,39 @@ RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
 TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
+SCREEN_HALF = 120                     # px from the centre to the screen's edge
+MONO_FILE, MONO_NAME = "fonts/cousine.ctxf", "Cousine Regular"
+_mono = {}                            # the loaded font, kept for the whole badge session
+
+
+def mono_font(ctx):
+    """Load the monospaced font into ctx once (firmware with load_font_ctx);
+    returns its name and its width per unit of font size, or None."""
+    if "name" in _mono:
+        return _mono["name"], _mono["ratio"]
+    if "tried" in _mono or not hasattr(ctx, "load_font_ctx"):
+        return None
+    _mono["tried"] = True
+    try:
+        with open(__file__.rsplit("/", 1)[0] + "/" + MONO_FILE, "rb") as f:
+            data = f.read()
+        ctx.load_font_ctx(MONO_NAME, data)
+        _mono["data"] = data          # ctx keeps a pointer to it: never freed
+        ctx.save()
+        ctx.font = MONO_NAME
+        ctx.font_size = 100
+        ratio = ctx.text_width("M") / 100
+        ctx.restore()
+        if ratio <= 0:
+            return None
+        _mono["name"], _mono["ratio"] = MONO_NAME, ratio
+        return MONO_NAME, ratio
+    except Exception as e:
+        print("basic: no mono font:", e)
+        return None
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
+PAGE_KEYS = ("TRIANGLE", "CROSS")     # keyboard shape keys: page up, page down
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
 # examples copied into the programs folder on first start (the rest stay in examples/)
 STARTERS = ("HELLO", "GUESS", "RAINBOW", "FLOWER", "ADVENTURE")
@@ -101,9 +132,9 @@ class BasicApp(app.App):
                 self.leaving = True
         elif not self.basic.running:
             if BUTTON_TYPES["UP"] in button:
-                self.term.page(True)
+                self._scroll(True, 4)
             elif BUTTON_TYPES["DOWN"] in button:
-                self.term.page(False)
+                self._scroll(False, 4)
 
     def _choose(self, button):
         """The start screen: run the autorun program, or go to the prompt."""
@@ -247,6 +278,8 @@ class BasicApp(app.App):
             if (len(name) == 1 or name in NAMED_KEYS) and len(self.keys) < 16:
                 self.keys.append(name)
             return
+        if name == "ENTER" and not self.typed and basic.waiting is None and self._pick():
+            return
         if name == "ENTER":
             text = self.typed
             self._set_typed("")
@@ -263,12 +296,72 @@ class BasicApp(app.App):
             self.pos = max(0, self.pos - 1)
         elif name == "RIGHT":
             self.pos = min(len(self.typed), self.pos + 1)
+        elif name == "UP" and self.term.scroll:
+            self._scroll(True, 1)                # scrolled back: a line at a time
+        elif name == "DOWN" and (self.term.scroll or not self.typed):
+            self._scroll(False, 1)
         elif name == "UP":
             self._set_typed(self.last)
+        elif name in PAGE_KEYS:                  # shape keys: half a window
+            self._scroll(name == PAGE_KEYS[0], max(1, self.term.rows // 2))
         elif name == "SPACE":
             self._type(" ")
         elif len(name) == 1:
             self._type(name)
+
+    def _program_start(self):
+        """Index in the screen's lines of the program's first line, as last
+        listed, or None when it isn't on the screen."""
+        program = self.basic.program
+        if not program:
+            return None
+        first = min(program)
+        text = "%d %s" % (first, program[first])
+        lines = self.term.lines
+        for i in range(len(lines) - 1, -1, -1):
+            if lines[i] == text:
+                return i
+        return None
+
+    def _scroll(self, up, n):
+        """Scroll the screen. The listed program's first line and the bottom
+        are the ends: past one carries on from the other."""
+        t = self.term
+        start = self._program_start()
+        if start is None:
+            t.page(up, n)
+        elif up:
+            at = t.selected_index()
+            if at is not None and at <= start:
+                t.scroll = 0                     # past the first line: to the bottom
+            else:
+                t.page(True, n)
+                at = t.selected_index()
+                if at is not None and at < start:
+                    t.scroll_to(start)           # stop on the first line
+        elif t.scroll == 0:
+            t.scroll_to(start)                   # past the bottom: to the first line
+        else:
+            t.page(False, n)
+
+    def _pick(self):
+        """ENTER while scrolled back on a program line: put it on the prompt to
+        change (as EDIT does). True if it did."""
+        line = self.term.selected()
+        if not line:
+            return False
+        text = line[2:] if line.startswith("> ") else line
+        digits = ""
+        for ch in text:
+            if not ch.isdigit():
+                break
+            digits += ch
+        if not digits or int(digits) not in self.basic.program:
+            return False
+        n = int(digits)
+        self.term.scroll = 0
+        self._set_typed("%d %s" % (n, self.basic.program[n]))
+        return True
 
     def _type(self, c):
         if len(self.typed) < MAX_TYPED:
@@ -378,19 +471,38 @@ class BasicApp(app.App):
         if self.badge.turtle and not self.badge.hidden:
             self._draw_turtle(ctx, tx, ty, heading)
         _, font_size, step, cols, rows = self.font
+        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
+        mono = mono_font(ctx)
+        if mono:                                   # a real mono font, sized to fit
+            ctx.font = mono[0]
+            font_size = min(cell / mono[1], step * 1.1)
         ctx.font_size = font_size
         ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
         prompt = self._prompt()
         top = -(rows - 1) * step / 2
-        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
-        view = self.term.view(self.typed, prompt, self.pos)
-        for i, row in enumerate(view):
-            y = top + i * step
-            for c, ch in enumerate(row):
-                if ch != " ":
-                    ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
+        # rows above and below the window carry on to the screen's edge
+        extra = int((SCREEN_HALF - rows * step / 2) // step) + 1
+        view = self.term.view(self.typed, prompt, self.pos, extra)
+        if self.term.scroll and self.term.row_lines:   # scrolled back: the picked row
+            y = top + (len(self.term.row_lines) - 1) * step
+            ctx.rgb(*(v * 0.3 for v in self.ink))
+            ctx.rectangle(TEXT_LEFT - 2, y - step / 2, TEXT_WIDTH + 4, step).fill()
+            ctx.rgb(*self.ink)
+        top -= self.term.window_at * step          # the list starts above the window
+        if mono:                                   # each row in one go
+            ctx.text_align = ctx.LEFT
+            for i, row in enumerate(view):
+                ctx.move_to(TEXT_LEFT, top + i * step).text(row)
+            ctx.text_align = ctx.CENTER
+        else:                                      # badge font: centre each in its cell
+            for i, row in enumerate(view):
+                y = top + i * step
+                for c, ch in enumerate(row):
+                    if ch != " ":
+                        ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
+        top += self.term.window_at * step          # back to the window's first row
         if self.term.cursor_at and not self.blink:
             r, c = self.term.cursor_at
             row = view[r]

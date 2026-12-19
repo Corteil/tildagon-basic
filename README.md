@@ -20,11 +20,19 @@ For the example programs, see [Examples](#examples).
 | Key | Does |
 |---|---|
 | ENTER | Run the line, or store it if it starts with a number |
-| UP | Recall the last command |
+| UP | Recall the last command (scrolled back: up a line) |
+| DOWN | Scrolled back: down a line |
+| TRIANGLE / CROSS | Page up / page down, half a screen |
 | LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
 | ESC | Stop a program |
 | Badge F | Stop a program; press again to leave |
 | Badge A / D, or joystick up / down | Scroll the screen |
+
+While scrolled back, the bottom row of the window is highlighted; ENTER on a
+program line (from `LIST`) puts it on the prompt to change. After a `LIST`, the
+program's first line and the bottom are the ends: DOWN at the prompt goes
+straight to the first line, and past either end carries on from the other. Typing anything
+goes back to the bottom. The screen keeps the last 2500 lines.
 
 A line number on its own deletes that line. `EDIT 20` puts line 20 on the
 prompt to change; ENTER stores it, ESC leaves it as it was.
@@ -54,15 +62,22 @@ choice is kept on flash, so it works whether or not a card is in.
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
-`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `SETTINGS`.
+`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `RENUM [start[,step]]`,
+`SETTINGS`.
+
+`RENUM` numbers the lines 10, 20, 30... (or from `start` in steps of `step`)
+and changes the numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE` and `RESTORE`
+to match. A worked-out jump such as `GOTO 100 + R * 10` is left as it is.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, opening the app shows a screen offering to run that
 program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
-`GOSUB`, `RETURN`, `FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`,
-`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`.
+`GOSUB`, `RETURN`, `DEF PROC name` .. `ENDPROC`, `PROC name`,
+`FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`, `RESTORE [line]`,
+`WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`. In `PRINT`, `TAB(n)` moves to
+column n (0 is the left edge) and `SPC(n)` prints n spaces.
 Separate statements with `:`. `GOTO` and `GOSUB` take an expression
 (`GOTO 100 + R * 10`).
 
@@ -194,3 +209,9 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
     python3 tests/test_settings.py
 
 Runs on a PC with stand-ins for the badge modules.
+
+## Licence
+
+MIT, see `LICENSE`. The text uses Cousine, a monospaced font (Apache 2.0)
+the app loads itself so columns line up like an 80s screen; see
+`fonts/README.md`.
