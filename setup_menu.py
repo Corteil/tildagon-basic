@@ -6,7 +6,7 @@ setting into effect or raises BasicError with a reason.
 from .basic import AUTO_DIR, BADGE_DIR, SD_DIR, BasicError
 
 # name, font size, row height, columns, rows
-SIZES = (("SMALL", 12, 14, 21, 11), ("MEDIUM", 16, 18, 18, 9), ("LARGE", 20, 22, 14, 7))
+SIZES = (("SMALL", 12, 14, 24, 11), ("MEDIUM", 16, 18, 18, 9), ("LARGE", 20, 22, 14, 7))
 COLOURS = (("GREEN", (0.3, 1.0, 0.4)), ("AMBER", (1.0, 0.7, 0.1)),
            ("WHITE", (1.0, 1.0, 1.0)), ("CYAN", (0.3, 0.9, 1.0)))
 PLACES = (("AUTO", AUTO_DIR), ("FLASH", BADGE_DIR), ("SD CARD", SD_DIR))   # AUTO: SD if in

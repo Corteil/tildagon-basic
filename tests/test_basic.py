@@ -488,7 +488,7 @@ def test_monospaced():
     a.blink = 0
     d = DrawLog()
     a.draw(d)
-    cols = a.term.cols                           # after the draw fitted the font
+    cols = a.font[3]
     cell = 160 / cols
     rows = {}
     for x, y, ch in d.texts:
@@ -573,25 +573,29 @@ def test_procs():
     assert "BAD DEF" in out(a)
 
 
-def test_fit_columns():
+def test_mono_font():
     import tb.app as tb_app
-    fit = tb_app.fit_cols
-    assert fit(lambda c: 6.0, 21) == 21              # narrow font: all columns
-    assert fit(lambda c: 9.0, 21) == 16              # 160 / 16 = 10 >= 9 + 1
-    assert fit(lambda c: 30.0, 21) == 8              # never fewer than 8
-    a = new()
-    a._apply("size", "SMALL")
-    widths = {"M": 9.5, "W": 10.0}
-    class Wide(Ctx):
+    tb_app._mono.clear()
+    loaded = []
+    class Mono(DrawLog):
+        def load_font_ctx(self, name, data):
+            loaded.append((name, len(data)))
+            return self
         def text_width(self, s):
-            return widths.get(s, 6.0)
-    a.draw(Wide())
-    assert a.term.cols == 14                         # 160 / 14 = 11.4 >= 10 + 1
-    assert all(160 / a.term.cols >= w + 1 for w in widths.values())
-    a._apply("size", "SMALL")                        # chosen again: measured again
-    assert a.term.cols == 21 and a.fitted is None
-    a.draw(Wide())
-    assert a.term.cols == 14
+            return 0.53 * 100 * len(s)               # at font_size 100, as measured
+    a = new()
+    a.basic.enter('PRINT "MWI"')
+    finish(a)
+    d = Mono()
+    a.draw(d)
+    assert loaded == [("Cousine Regular", 44622)], loaded
+    assert any(t[2].startswith("MWI") and t[0] == -80 for t in d.texts), d.texts[:4]
+    a.draw(Mono())
+    assert len(loaded) == 1                          # loaded once for the session
+    assert tb_app.mono_font(Ctx()) == ("Cousine Regular", 0.53)
+    tb_app._mono.clear()
+    assert tb_app.mono_font(Ctx()) is None           # firmware without load_font_ctx
+    tb_app._mono.clear()
 
 
 def test_wait():
@@ -725,6 +729,8 @@ class Ctx:
     LEFT = MIDDLE = CENTER = 0
 
     def __getattr__(self, name):
+        if name == "load_font_ctx":          # only where a test gives one
+            raise AttributeError(name)
         return lambda *args: self
 
     def text_width(self, s):

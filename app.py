@@ -17,16 +17,35 @@ RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
 TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
-WIDE = "MW@#%&QG"                     # the widest characters must fit a cell
-GAP = 1.0                             # px between neighbours at least
+MONO_FILE, MONO_NAME = "fonts/cousine.ctxf", "Cousine Regular"
+_mono = {}                            # the loaded font, kept for the whole badge session
 
 
-def fit_cols(width_of, cols):
-    """The most columns, up to cols, whose cells hold the widest character."""
-    widest = max(width_of(c) for c in WIDE)
-    while cols > 8 and TEXT_WIDTH / cols < widest + GAP:
-        cols -= 1
-    return cols
+def mono_font(ctx):
+    """Load the monospaced font into ctx once (firmware with load_font_ctx);
+    returns its name and its width per unit of font size, or None."""
+    if "name" in _mono:
+        return _mono["name"], _mono["ratio"]
+    if "tried" in _mono or not hasattr(ctx, "load_font_ctx"):
+        return None
+    _mono["tried"] = True
+    try:
+        with open(__file__.rsplit("/", 1)[0] + "/" + MONO_FILE, "rb") as f:
+            data = f.read()
+        ctx.load_font_ctx(MONO_NAME, data)
+        _mono["data"] = data          # ctx keeps a pointer to it: never freed
+        ctx.save()
+        ctx.font = MONO_NAME
+        ctx.font_size = 100
+        ratio = ctx.text_width("M") / 100
+        ctx.restore()
+        if ratio <= 0:
+            return None
+        _mono["name"], _mono["ratio"] = MONO_NAME, ratio
+        return MONO_NAME, ratio
+    except Exception as e:
+        print("basic: no mono font:", e)
+        return None
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
@@ -54,7 +73,6 @@ class BasicApp(app.App):
         self.setup = None            # the SETTINGS menu while it is open
         self.saved = None            # the screen it covers
         self.font = setup_menu.size("MEDIUM")
-        self.fitted = None           # font size the columns were measured for
         self.ink = setup_menu.colour("GREEN")
         self.prefs = setup_menu.Prefs()
         for name, default in setup_menu.DEFAULTS.items():
@@ -217,7 +235,6 @@ class BasicApp(app.App):
         if name == "size":
             self.font = setup_menu.size(value)
             self.term.resize(self.font[3], self.font[4])
-            self.fitted = None       # measure the real font again at the next draw
         elif name == "colour":
             self.ink = setup_menu.colour(value)
         elif name == "volume":
@@ -390,25 +407,29 @@ class BasicApp(app.App):
         if self.badge.turtle and not self.badge.hidden:
             self._draw_turtle(ctx, tx, ty, heading)
         _, font_size, step, cols, rows = self.font
+        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
+        mono = mono_font(ctx)
+        if mono:                                   # a real mono font, sized to fit
+            ctx.font = mono[0]
+            font_size = min(cell / mono[1], step * 1.1)
         ctx.font_size = font_size
-        if self.fitted != font_size:             # measured once per size
-            self.fitted = font_size
-            cols = fit_cols(ctx.text_width, cols)
-            if cols != self.term.cols:
-                self.term.resize(cols, rows)
-        cols = self.term.cols
         ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
         prompt = self._prompt()
         top = -(rows - 1) * step / 2
-        cell = TEXT_WIDTH / cols                   # monospaced: one cell a character
         view = self.term.view(self.typed, prompt, self.pos)
-        for i, row in enumerate(view):
-            y = top + i * step
-            for c, ch in enumerate(row):
-                if ch != " ":
-                    ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
+        if mono:                                   # each row in one go
+            ctx.text_align = ctx.LEFT
+            for i, row in enumerate(view):
+                ctx.move_to(TEXT_LEFT, top + i * step).text(row)
+            ctx.text_align = ctx.CENTER
+        else:                                      # badge font: centre each in its cell
+            for i, row in enumerate(view):
+                y = top + i * step
+                for c, ch in enumerate(row):
+                    if ch != " ":
+                        ctx.move_to(TEXT_LEFT + (c + 0.5) * cell, y).text(ch)
         if self.term.cursor_at and not self.blink:
             r, c = self.term.cursor_at
             row = view[r]

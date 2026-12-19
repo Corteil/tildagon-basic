@@ -154,7 +154,7 @@ Whatever was on the screen comes back when you leave.
 
 | Page | Setting | Choices |
 |---|---|---|
-| FONT | SIZE | SMALL (21 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
+| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
 | FONT | CURSOR | LINE or BLOCK; it flashes, and stays on while you type |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
