@@ -285,6 +285,53 @@ def test_turtle():
     a.draw(Ctx())
 
 
+def test_hide_turtle():
+    a = run("10 HIDETURTLE\n20 FD 50 : RT 90 : SETXY 5,5 : HOME")
+    assert a.badge.turtle and a.badge.hidden            # stays hidden while drawing
+    a = run("10 HIDETURTLE : FD 5 : SHOWTURTLE : FD 5")
+    assert not a.badge.hidden
+    a = run("10 HIDETURTLE : FD 5 : CLS : FD 5")
+    assert not a.badge.hidden                           # CLS starts afresh
+    a.draw(Ctx())
+
+
+def test_turtle_speed():
+    a = new()
+    a.basic.enter("10 SPEED 5 : FD 150 : RT 90")       # 150 px a second: 1000 ms
+    a.basic.enter("RUN")
+    a.basic.step(5)
+    assert a.basic.running and a.badge.anim and a.basic.wake is not None
+    x, y, h, growing = a.badge.pose()
+    assert growing is a.badge.shapes[-1] and -150 < y <= 0, (x, y)
+    assert a.update(10)                                 # redraws while it moves
+    a.draw(Ctx())
+    finish(a)
+    assert round(a.badge.ty) == -150 and a.badge.heading == 90
+    assert a.badge.pose()[3] is None                    # done
+    a = run("10 SPEED 0 : FD 10")
+    assert a.badge.anim is None
+    assert "SPEED IS 0 TO 10" in out(run("10 SPEED 11"))
+    assert a.badge.speed == 0 and out(run("10 PRINT SPEED_KN")) != ""
+
+
+def test_speed_does_not_block():
+    a = new()
+    a.basic.enter("10 SPEED 1 : FD 1000")              # 30 px a second: about 33 s
+    a.basic.enter("RUN")
+    calls = []
+    real = a.basic.step
+    a.basic.step = lambda n: calls.append(n) or real(n)
+    for _ in range(50):                                 # 50 frames, each one quick
+        t0 = now[0]
+        a.update(10)
+        assert now[0] - t0 < 5, "update held the badge"
+        now[0] += 10
+    assert a.basic.running and a.basic.wake is not None and a.basic.pc == 2
+    assert len(calls) <= 51                             # one look per frame, no spinning
+    a._down(Ev(Btn("ESCAPE", "Keyboard", [TYPES["CANCEL"]])))
+    assert not a.basic.running and a.badge.anim is None
+
+
 def test_strings():
     a = run('10 A$ = "BRI" + "AN"\n20 A = LEN(A$)\n30 B$ = LEFT$(A$,2) + MID$(A$,3,2) + RIGHT$(A$,1)\n'
             '40 IF B$ = A$ THEN C$ = "SAME"\n50 NOTE "A4", 10')

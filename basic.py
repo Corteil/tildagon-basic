@@ -148,6 +148,7 @@ HOST_STATEMENTS = {
     "RT": ("right", 1), "PENUP": ("penup", 0), "PENDOWN": ("pendown", 0),
     "HOME": ("home", 0), "SETXY": ("setxy", 2), "SETH": ("seth", 1),
     "SHOWTURTLE": ("showturtle", 0), "HIDETURTLE": ("hideturtle", 0),
+    "SPEED": ("turtle_speed", 1),
 }
 # function name -> (host method, number of arguments)
 HOST_FUNCTIONS = {
@@ -162,7 +163,7 @@ STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN")
+            "AUTO", "AUTORUN", "SETTINGS")
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
                + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
@@ -317,6 +318,7 @@ class Interpreter:
             self.host.out("AUTORUN OFF\n")
             return
         path = self._filename(text)
+        self._check_dir()
         try:
             os.stat(path)
         except OSError:
@@ -376,8 +378,12 @@ class Interpreter:
             for n in sorted(self.program):
                 if lo <= n <= hi:
                     self.host.out("%d %s\n" % (n, self.program[n]))
+        elif cmd == "SETTINGS":
+            self._end_of(line)
+            self.host.settings()
         elif cmd == "DIR":
             import os
+            self._check_dir()
             try:
                 names = sorted(os.listdir(self.dir))
             except OSError:
@@ -387,7 +393,7 @@ class Interpreter:
                     self.host.out(f[:-4] + "\n")
         elif cmd == "HELP":
             self.host.out("RUN LIST NEW SAVE LOAD DIR\n"
-                          "AUTO AUTORUN\n"
+                          "AUTO AUTORUN\nSETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
     def _filename(self, text):
@@ -397,8 +403,18 @@ class Interpreter:
             raise BasicError("BAD NAME")
         return "%s/%s.bas" % (self.dir, name)
 
+    def _check_dir(self):
+        """Programs on the SD card need the card."""
+        if self.dir.startswith("/sdcard/"):
+            import os
+            try:
+                os.stat("/sdcard")
+            except OSError:
+                raise BasicError("NO SD CARD")
+
     def save(self, path):
         import os
+        self._check_dir()
         try:
             os.mkdir(self.dir)
         except OSError:
@@ -408,6 +424,7 @@ class Interpreter:
                 f.write(row + "\n")
 
     def load(self, path):
+        self._check_dir()
         try:
             with open(path) as f:
                 rows = f.read().split("\n")
@@ -625,7 +642,9 @@ class Interpreter:
             method, count = HOST_STATEMENTS[word]
             args = [num(a) for a in self._args(line, count)]
             self._end_of(line)
-            getattr(self.host, method)(*args)
+            ms = getattr(self.host, method)(*args)
+            if ms:                              # a turtle move being shown
+                self.wake = self.host.ticks_after(ms)
         else:
             raise BasicError("SYNTAX ERROR")
 

@@ -5,7 +5,7 @@ A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
 ## Install
 
     mpremote fs mkdir :/apps/tildagon_basic
-    mpremote fs cp __init__.py app.py badge.py basic.py sound.py terminal.py metadata.json tildagon.toml :/apps/tildagon_basic/
+    mpremote fs cp __init__.py app.py badge.py basic.py sound.py terminal.py setup_menu.py metadata.json tildagon.toml :/apps/tildagon_basic/
     mpremote reset
 
 The keyboard needs its own driver running (it installs itself when plugged in).
@@ -22,21 +22,42 @@ The keyboard needs its own driver running (it installs itself when plugged in).
 
 A line number on its own deletes that line.
 
+## Settings
+
+Type `SETTINGS` for the settings menu. UP / DOWN (or badge A / D) pick a line,
+LEFT / RIGHT or ENTER (badge E / B / C) change it, ESC (badge F) goes back.
+Whatever was on the screen comes back when you leave.
+
+| Page | Setting | Choices |
+|---|---|---|
+| FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
+| FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
+| SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
+| FILES | SAVE TO | BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| TURTLE | SPEED | 0 to 10, the speed each program starts with |
+
+The badge has one typeface built in, so FONT sets size and colour. A port with
+the keyboard in it is skipped. Settings are kept in the badge's `/settings.json`
+and used each time the app starts; `VOLUME`, `SOUNDPORT` and `SOUNDPINS` in a
+program change the sound until you leave the app. With SD CARD chosen and no
+card in, `SAVE`, `LOAD` and `DIR` say `?NO SD CARD`.
+
 ## Saving and loading
 
-    SAVE MYGAME      saves the program in memory as /basic/MYGAME.bas
+    SAVE MYGAME      saves the program in memory as MYGAME.bas
     DIR              lists the saved programs
     LOAD MYGAME      loads one (replaces the program in memory)
     RUN              runs it
     LIST             shows its lines
 
+Programs go in `/basic`, or `/sdcard/basic` if SETTINGS > FILES says SD CARD.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time the app starts.
 
 ## Language
 
 Commands: `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`, `LOAD name`, `DIR`, `HELP`,
-`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`.
+`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that
@@ -64,12 +85,17 @@ Arrays: `DIM A(10)`, `DIM N$(5)`, `DIM M(8,8)`; subscripts start at 0, up to
 | `PLOT x,y`, `LINE x1,y1,x2,y2`, `CIRCLE x,y,r` | Draw; 0,0 is the centre, edges are about 120 away |
 | `FD n`, `BK n`, `LT deg`, `RT deg` | Turtle: forward, back, turn |
 | `PENUP`, `PENDOWN`, `HOME`, `SETXY x,y`, `SETH deg` | Turtle pen and position |
-| `SHOWTURTLE`, `HIDETURTLE` | Show or hide the turtle |
+| `SHOWTURTLE`, `HIDETURTLE` | Show or hide the turtle; hidden stays hidden until `SHOWTURTLE`, `CLS`, `RUN` or `NEW` |
+| `SPEED n` | Turtle speed: 0 draws at once, 1 (slow) to 10 animate each move |
 | `LED n,r,g,b` | Badge ring LED 1-12, or 0 for all |
 | `BUTTON("A")` | 1 while held: A-E, UP, DOWN, LEFT, RIGHT, or a key |
 | `TILTX`, `TILTY` | Accelerometer |
 
 The ring stays as you set it until `NEW`, `RUN` or leaving the app.
+
+With `SPEED` 1 to 10 the line grows and the turtle slides and turns: 30 pixels
+and 90 degrees a second at 1, ten times that at 10. The program waits for each
+move the way it waits for `WAIT`, so the badge keeps running and ESC stops it.
 
 ## Hexpansion LEDs (neopixels capability)
 
@@ -107,6 +133,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 | `GUESS` | `RND`, `IF .. THEN`, a guessing game |
 | `RAINBOW` | `LED` and `SIN`: colours round the ring (ESC stops) |
 | `SPIRAL` | Turtle drawing in changing colours |
+| `FLOWER` | `SPEED` and `HIDETURTLE`: one petal slowly, then the rest at once |
 | `STAR` | `CIRCLE`, `LINE` and a `GOSUB` |
 | `TILT` | `TILTX`/`TILTY` and `BUZZ`: roll a ball (ESC stops) |
 | `TUNE` | `NOTE` and the ring: Twinkle Twinkle Little Star |
@@ -115,6 +142,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 
     python3 tests/test_basic.py
     python3 tests/test_examples.py
+    python3 tests/test_settings.py
 
 Runs on a PC with stand-ins for the badge modules.
 

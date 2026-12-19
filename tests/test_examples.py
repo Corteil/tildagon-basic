@@ -44,6 +44,8 @@ def test_all():
     assert "DONE" in run_example("TUNE")[1]
     assert len(run_example("SPIRAL")[0].badge.shapes) == 120
     assert run_example("RAINBOW")[0].basic.running          # still going
+    a = run_example("FLOWER")[0]
+    assert not a.basic.running and a.badge.hidden and len(a.badge.shapes) == 12 * 18 + 1
 
 
 if __name__ == "__main__":

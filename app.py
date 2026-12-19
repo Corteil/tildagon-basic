@@ -9,8 +9,9 @@ from system.eventbus import eventbus
 from system.scheduler.events import RequestForegroundPopEvent
 
 from .badge import Badge
-from .basic import Interpreter
+from .basic import BasicError, Interpreter
 from .terminal import Terminal
+from . import setup_menu
 
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
@@ -31,8 +32,20 @@ class BasicApp(app.App):
         self.keys = []               # presses waiting for INKEY$
         self.leaving = False
         self.idle = 0
+        self.setup = None            # the SETTINGS menu while it is open
+        self.saved = None            # the screen it covers
+        self.font = setup_menu.size("MEDIUM")
+        self.ink = setup_menu.colour("GREEN")
+        self.prefs = setup_menu.Prefs()
+        for name, default in setup_menu.DEFAULTS.items():
+            if self.prefs[name] == default:
+                continue                 # as it starts anyway
+            try:
+                self._apply(name, self.prefs[name])
+            except BasicError as e:
+                print("basic: setting", name, e)
         self.menu = self.basic.autorun_name()    # start screen choice
-        self.term.write("TILDAGON BASIC\n")
+        self.term.write("TILDABASIC\n")
         if self.menu:
             self.term.write("\nENTER: RUN\n %s\nESC: PROMPT\n" % self.menu)
         else:
@@ -58,7 +71,9 @@ class BasicApp(app.App):
         button = event.button
         self.held.update(self._names(button))
         self.badge.dirty = True
-        if self.menu:
+        if self.setup:
+            self._setup_button(button)
+        elif self.menu:
             self._choose(button)
         elif button.find_parent_in_group("Keyboard") is not None:
             self._key(button.name)
@@ -93,6 +108,67 @@ class BasicApp(app.App):
             self.term.clear()
             self.term.write("READY\n")
             self._type(name)
+
+    # ---- the SETTINGS menu -----------------------------------------------
+
+    def open_settings(self):
+        b = self.badge
+        self.saved = (self.term.lines[:], self.term.scroll, self.term.cols, self.typed,
+                      b.shapes[:], b.pen, (b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden))
+        self.setup = setup_menu.Menu(self.prefs, self._apply)
+        b.dirty = True
+
+    def close_settings(self):
+        b = self.badge
+        lines, scroll, cols, self.typed, b.shapes, b.pen, turtle = self.saved
+        b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden = turtle
+        self.term.lines = lines
+        self.term.scroll = scroll if cols == self.term.cols else 0   # re-wrapped: bottom
+        self.setup = self.saved = None
+        b.dirty = True
+
+    def _setup_button(self, button):
+        if button.find_parent_in_group("Keyboard") is not None:
+            action = {"ESCAPE": "BACK", "BACKSPACE": "BACK"}.get(button.name, button.name)
+        else:
+            action = None
+            for kind, act in (("CANCEL", "BACK"), ("CONFIRM", "ENTER"), ("UP", "UP"),
+                              ("DOWN", "DOWN"), ("LEFT", "LEFT"), ("RIGHT", "RIGHT")):
+                if BUTTON_TYPES[kind] in button:
+                    action = act
+                    break
+        if action in ("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK"):
+            self.setup.key(action)
+            if self.setup.done:
+                self.close_settings()
+
+    def _apply(self, name, value):
+        """Put one setting into effect; BasicError says why it can't be."""
+        b = self.badge
+        if name == "size":
+            self.font = setup_menu.size(value)
+            self.term.resize(self.font[3], self.font[4])
+        elif name == "colour":
+            self.ink = setup_menu.colour(value)
+        elif name == "volume":
+            b.volume(value)
+        elif name == "port":
+            b.soundport(value)
+        elif name == "pins":
+            b.soundpins(*[int(p) for p in value.split(",")])
+        elif name == "files":
+            path = setup_menu.folder(value)
+            if path.startswith("/sdcard/"):
+                import os
+                try:
+                    os.stat("/sdcard")
+                except OSError:
+                    raise BasicError("NO SD CARD")
+            self.basic.dir = path
+        elif name == "speed":
+            b.start_speed = b.speed = value
+        elif name == "test":
+            b.tone(523, 150)
 
     def _key(self, name):
         basic = self.basic
@@ -157,6 +233,7 @@ class BasicApp(app.App):
         self.badge.sound.pump()
         self.idle += delta
         dirty, self.badge.dirty = self.badge.dirty, False
+        dirty = dirty or self.badge.anim is not None
         if dirty or self.idle >= REDRAW_MS:
             self.idle = 0
             return True
@@ -164,19 +241,24 @@ class BasicApp(app.App):
 
     # ---- drawing ---------------------------------------------------------
 
-    def _draw_turtle(self, ctx):
-        t = self.badge
-        a = math.radians(t.heading)
+    def _draw_turtle(self, ctx, x, y, heading):
+        a = math.radians(heading)
         fx, fy = math.sin(a), -math.cos(a)          # the way it faces
         ctx.rgb(1, 1, 0).begin_path()
-        ctx.move_to(t.tx + 8 * fx, t.ty + 8 * fy)
-        ctx.line_to(t.tx - 5 * fx - 5 * fy, t.ty - 5 * fy + 5 * fx)
-        ctx.line_to(t.tx - 5 * fx + 5 * fy, t.ty - 5 * fy - 5 * fx)
+        ctx.move_to(x + 8 * fx, y + 8 * fy)
+        ctx.line_to(x - 5 * fx - 5 * fy, y - 5 * fy + 5 * fx)
+        ctx.line_to(x - 5 * fx + 5 * fy, y - 5 * fy - 5 * fx)
         ctx.close_path().fill()
 
     def draw(self, ctx):
         ctx.save()
         ctx.rgb(0, 0, 0).rectangle(-120, -120, 240, 240).fill()
+        if self.setup:
+            self._draw_setup(ctx)
+            ctx.restore()
+            self.draw_overlays(ctx)
+            return
+        tx, ty, heading, growing = self.badge.pose()
         for shape in self.badge.shapes:
             r, g, b = shape[0]
             ctx.rgb(r / 255, g / 255, b / 255)
@@ -184,25 +266,58 @@ class BasicApp(app.App):
             if kind == "p":
                 ctx.rectangle(shape[2] - 1, shape[3] - 1, 3, 3).fill()
             elif kind == "l":
+                x2, y2 = (tx, ty) if shape is growing else (shape[4], shape[5])
                 ctx.begin_path()
-                ctx.move_to(shape[2], shape[3]).line_to(shape[4], shape[5]).stroke()
+                ctx.move_to(shape[2], shape[3]).line_to(x2, y2).stroke()
             else:
                 ctx.begin_path()
                 ctx.arc(shape[2], shape[3], shape[4], 0, 6.2832, False).stroke()
-        if self.badge.turtle:
-            self._draw_turtle(ctx)
-        ctx.font_size = 16
+        if self.badge.turtle and not self.badge.hidden:
+            self._draw_turtle(ctx, tx, ty, heading)
+        _, font_size, step, _, rows = self.font
+        ctx.font_size = font_size
         ctx.text_align = ctx.LEFT
         ctx.text_baseline = ctx.MIDDLE
-        ctx.rgb(0.3, 1.0, 0.4)
+        ctx.rgb(*self.ink)
         basic = self.basic
         prompt = not self.menu and (
             not basic.running or basic.waiting is not None)
-        rows = self.term.view(self.typed, prompt)
-        for i, row in enumerate(rows):
-            ctx.move_to(-80, -72 + i * 18).text(row)
+        top = -(rows - 1) * step / 2
+        for i, row in enumerate(self.term.view(self.typed, prompt)):
+            ctx.move_to(-80, top + i * step).text(row)
         ctx.restore()
         self.draw_overlays(ctx)
+
+    def _draw_setup(self, ctx):
+        menu = self.setup
+        ink = self.ink
+        ctx.text_baseline = ctx.MIDDLE
+        ctx.text_align = ctx.CENTER
+        ctx.font_size = 18
+        ctx.rgb(*ink).move_to(0, -80).text(menu.page)
+        ctx.font_size = 16
+        y = -50
+        for label, value, selected in menu.rows():
+            if selected:
+                ctx.rgb(*ink).rectangle(-95, y - 11, 190, 22).fill()
+                ctx.rgb(0, 0, 0)
+            else:
+                ctx.rgb(*ink)
+            ctx.text_align = ctx.LEFT
+            ctx.move_to(-88, y).text(label)
+            if value is not None:
+                ctx.text_align = ctx.RIGHT
+                ctx.move_to(88, y).text(("< %s >" if selected else "%s") % value)
+            y += 24
+        ctx.text_align = ctx.CENTER
+        if menu.page == "FONT":
+            ctx.font_size = self.font[1]
+            ctx.rgb(*ink).move_to(0, y + 10).text("READY 10 PRINT")
+        if menu.message:
+            ctx.font_size = 14
+            ctx.rgb(1.0, 0.4, 0.3).move_to(0, 74).text(menu.message)
+        ctx.font_size = 12
+        ctx.rgb(0.5, 0.5, 0.5).move_to(0, 92).text("< > CHANGE  ESC BACK")
 
 
 __app_export__ = BasicApp

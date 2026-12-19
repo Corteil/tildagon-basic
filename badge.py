@@ -35,6 +35,7 @@ class Badge:
         self.devices = None
         self.widths = {}
         self.dirty = True
+        self.start_speed = 0       # SETTINGS > TURTLE
         self._reset_turtle()
 
     # ---- program life ----------------------------------------------------
@@ -50,6 +51,7 @@ class Badge:
 
     def finish(self):
         self.release_devices()
+        self.anim = None             # a stopped program's move ends where it is going
         self.dirty = True
 
     def new(self):
@@ -63,6 +65,9 @@ class Badge:
         self.quiet()
         self.release_ring()
         self.release_devices()
+
+    def settings(self):
+        self.app.open_settings()
 
     def out(self, text):
         self.term.write(text)
@@ -101,45 +106,64 @@ class Badge:
         self._shape("c", float(x), float(y), abs(float(r)))
 
     # ---- turtle: x right, y down, heading in degrees clockwise from up ----
+    # SPEED 1-10 animates each move (the program waits for it); 0 is instant.
 
     def _reset_turtle(self):
         self.tx = self.ty = self.heading = 0.0
         self.down = True
         self.turtle = False          # drawn once a turtle command is used
+        self.hidden = False          # HIDETURTLE holds until SHOWTURTLE
+        self.speed = self.start_speed
+        self.anim = None
 
     def _turtle(self):
         self.turtle = self.dirty = True
 
+    def _animate(self, ms, x0, y0, h0, shape):
+        """Show the last move taking ms; the program waits that long."""
+        if not self.speed or ms <= 0:
+            self.anim = None
+            return 0
+        self.anim = (time.ticks_ms(), ms, x0, y0, h0, shape)
+        return ms
+
     def _move(self, x, y):
+        x0, y0 = self.tx, self.ty
+        shape = None
         if self.down:
-            self._shape("l", self.tx, self.ty, x, y)
+            self._shape("l", x0, y0, x, y)
+            shape = self.shapes[-1]
         self.tx, self.ty = x, y
         self._turtle()
+        d = math.sqrt((x - x0) ** 2 + (y - y0) ** 2)
+        return self._animate(int(d * 1000 / (30 * self.speed or 1)), x0, y0, self.heading, shape)
 
     def forward(self, d):
         a = math.radians(self.heading)
-        self._move(self.tx + d * math.sin(a), self.ty - d * math.cos(a))
+        return self._move(self.tx + d * math.sin(a), self.ty - d * math.cos(a))
 
     def back(self, d):
-        self.forward(-d)
+        return self.forward(-d)
 
     def right(self, degrees):
         self.heading = (self.heading + degrees) % 360
         self._turtle()
+        ms = int(abs(degrees) * 1000 / (90 * self.speed or 1))
+        return self._animate(ms, self.tx, self.ty, self.heading - degrees, None)
 
     def left(self, degrees):
-        self.right(-degrees)
+        return self.right(-degrees)
 
     def seth(self, degrees):
-        self.heading = degrees % 360
-        self._turtle()
+        return self.right((degrees - self.heading + 180) % 360 - 180)    # the short way
 
     def setxy(self, x, y):
-        self._move(float(x), float(y))
+        return self._move(float(x), float(y))
 
     def home(self):
-        self.setxy(0, 0)
-        self.seth(0)
+        ms = self.setxy(0, 0)
+        self.heading = 0.0
+        return ms
 
     def penup(self):
         self.down = False
@@ -148,11 +172,30 @@ class Badge:
         self.down = True
 
     def showturtle(self):
+        self.hidden = False
         self._turtle()
 
     def hideturtle(self):
-        self.turtle = False
+        self.hidden = True
         self.dirty = True
+
+    def turtle_speed(self, n):
+        n = int(n)
+        if not 0 <= n <= 10:
+            raise BasicError("SPEED IS 0 TO 10")
+        self.speed = n
+
+    def pose(self):
+        """Where the turtle is drawn now: x, y, heading, the line still being
+        drawn (or None) and how far along it is, 0 to 1."""
+        if self.anim is not None:
+            start, ms, x0, y0, h0, shape = self.anim
+            t = time.ticks_diff(time.ticks_ms(), start) / ms
+            if t < 1:
+                return (x0 + (self.tx - x0) * t, y0 + (self.ty - y0) * t,
+                        h0 + (self.heading - h0) * t, shape)
+            self.anim = None
+        return self.tx, self.ty, self.heading, None
 
     # ---- the badge's own LEDs --------------------------------------------
 
