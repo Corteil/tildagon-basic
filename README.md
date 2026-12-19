@@ -30,7 +30,7 @@ A line number on its own deletes that line.
 ## Saving and loading
 
     SAVE MYGAME      saves the program in memory as MYGAME.bas
-    DIR              lists the saved programs
+    DIR              lists the saved programs (DIR SD or DIR FLASH for one place)
     LOAD MYGAME      loads one (replaces the program in memory)
     RUN              runs it
     LIST             shows its lines
@@ -39,14 +39,16 @@ A line number on its own deletes that line.
 
 Programs go on the SD card (`/sdcard/basic`) whenever one is in, and on the
 badge (`/basic`) otherwise. Both are outside the app folder, so updates keep
-them. SETTINGS > FILES can fix them to one place instead.
+them. SETTINGS > FILES can fix them to one place instead. To reach the other
+place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
+`DELETE FLASH:OLD`.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time the app starts.
 
 ## Language
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
-`LOAD name`, `DIR`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
+`LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
 `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
@@ -143,7 +145,7 @@ Whatever was on the screen comes back when you leave.
 | FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
-| FILES | SAVE TO | AUTO (SD card if one is in, else the badge), BADGE (`/basic`) or SD CARD (`/sdcard/basic`) |
+| FILES | SAVE TO | AUTO (SD card if one is in, else flash), FLASH (`/basic`) or SD CARD (`/sdcard/basic`) |
 | TURTLE | SPEED | 0 to 10, the speed each program starts with |
 
 The badge has one typeface built in, so FONT sets size and colour. A port with

@@ -251,7 +251,7 @@ def test_delete():
     a.term.clear()
     for row in ("DIR", "DELETE GONE", "DELETE ../KEEP", "DELETE"):
         a.basic.enter(row)
-    assert out(a) == "KEEP\n?NOT FOUND\n?BAD NAME\n?BAD NAME", out(a)
+    assert out(a) == "FLASH:\nKEEP\n?NOT FOUND\n?BAD NAME\n?BAD NAME", out(a)
     a.basic.enter("AUTORUN KEEP")
     a.basic.enter("SAVE OTHER")
     a.basic.enter("DELETE OTHER")

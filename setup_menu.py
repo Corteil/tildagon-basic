@@ -9,7 +9,7 @@ from .basic import AUTO_DIR, BADGE_DIR, SD_DIR, BasicError
 SIZES = (("SMALL", 12, 14, 24, 11), ("MEDIUM", 16, 18, 18, 9), ("LARGE", 20, 22, 14, 7))
 COLOURS = (("GREEN", (0.3, 1.0, 0.4)), ("AMBER", (1.0, 0.7, 0.1)),
            ("WHITE", (1.0, 1.0, 1.0)), ("CYAN", (0.3, 0.9, 1.0)))
-PLACES = (("AUTO", AUTO_DIR), ("BADGE", BADGE_DIR), ("SD CARD", SD_DIR))   # AUTO: SD if in
+PLACES = (("AUTO", AUTO_DIR), ("FLASH", BADGE_DIR), ("SD CARD", SD_DIR))   # AUTO: SD if in
 PINS = tuple("%d,%d,%d" % (a, b, c) for a in range(1, 5) for b in range(1, 5)
              for c in range(1, 5) if len({a, b, c}) == 3)
 DEFAULTS = {"size": "MEDIUM", "colour": "GREEN", "volume": 4, "port": 2,

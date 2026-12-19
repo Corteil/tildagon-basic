@@ -118,10 +118,10 @@ def test_files():
         key(a, "UP")
         assert a.setup.rows()[a.setup.at][0] == "FILES"
         key(a, "ENTER")                          # FILES
-        key(a, "RIGHT")                          # AUTO -> BADGE
-        assert a.basic.dir == "/basic" and store["tildabasic.files"] == "BADGE"
+        key(a, "RIGHT")                          # AUTO -> FLASH
+        assert a.basic.dir == "/basic" and store["tildabasic.files"] == "FLASH"
         card[0] = True
-        assert a.basic.dir == "/basic"           # BADGE stays on the badge
+        assert a.basic.dir == "/basic"           # FLASH stays on the badge
         card[0] = False
         key(a, "RIGHT")                          # SD CARD refused: on round to AUTO
         assert a.setup.message == "NO SD CARD" and store["tildabasic.files"] == "AUTO"
@@ -136,6 +136,40 @@ def test_files():
         assert out(a) == "?NO SD CARD", out(a)   # SD CARD chosen, card gone
     finally:
         tbb.sd_mounted = tb_app.sd_mounted = real
+
+
+def test_dir_places():
+    import tempfile
+    import tb.basic as tbb
+    card = [True]
+    real_mounted, real_places = tbb.sd_mounted, dict(tbb.PLACES)
+    tbb.sd_mounted = lambda: card[0]
+    root = tempfile.mkdtemp()
+    os.makedirs(root + "/sdcard")                # the card's mount point
+    tbb.PLACES.update(SD=root + "/sdcard/basic", FLASH=root + "/basic")
+    try:
+        a = fresh()
+        a.basic.dir = root + "/basic"            # programs normally on flash
+        for row in ('10 PRINT "HI"', "SAVE HOME", "SAVE SD:AWAY", "NEW", "LOAD SD:AWAY"):
+            a.basic.enter(row)
+        assert a.basic.program == {10: 'PRINT "HI"'}
+        assert sorted(os.listdir(root + "/sdcard/basic")) == ["AWAY.bas"]
+        a.term.clear()
+        for row in ("DIR", "DIR FLASH", "DELETE SD:AWAY", "DIR SD", "DIR DISK", "LOAD USB:X"):
+            a.basic.enter(row)
+        assert out(a) == ("FLASH:\nHOME\nFLASH:\nHOME\nDELETED\nSD CARD:\n"
+                          "?DIR SD OR FLASH\n?BAD NAME"), out(a)
+    finally:
+        tbb.PLACES.clear()
+        tbb.PLACES.update(real_places)
+    try:                                         # the real SD place, no card in
+        card[0] = False
+        a.term.clear()
+        for row in ("DIR SD", "SAVE SD:X", "LOAD SD:X", "DELETE SD:X", "AUTORUN SD:X"):
+            a.basic.enter(row)
+        assert out(a) == "?NO SD CARD\n" * 4 + "?BAD NAME", out(a)
+    finally:
+        tbb.sd_mounted = real_mounted
 
 
 def test_turtle_speed():
