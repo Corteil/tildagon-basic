@@ -49,6 +49,8 @@ card in, `SAVE`, `LOAD` and `DIR` say `?NO SD CARD`.
     LOAD MYGAME      loads one (replaces the program in memory)
     RUN              runs it
     LIST             shows its lines
+    DELETE MYGAME    removes the saved file (the program in memory stays)
+    NEW              clears the program in memory
 
 Programs go in `/basic`, or `/sdcard/basic` if SETTINGS > FILES says SD CARD.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
@@ -57,7 +59,7 @@ Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 ## Language
 
 Commands: `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`, `LOAD name`, `DIR`, `HELP`,
-`AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
+`DELETE name`, `AUTO [start[,step]]`, `AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that

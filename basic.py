@@ -163,7 +163,7 @@ STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN", "SETTINGS")
+            "AUTO", "AUTORUN", "SETTINGS", "DELETE")
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
                + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
@@ -269,11 +269,14 @@ class Interpreter:
             if word == "AUTORUN":
                 self.set_autorun(text[len(word):].strip())
                 return
-            if word in ("SAVE", "LOAD"):     # the name is not BASIC code
+            if word in ("SAVE", "LOAD", "DELETE"):   # the name is not BASIC code
                 path = self._filename(text[len(word):])
                 if word == "SAVE":
                     self.save(path)
                     self.host.out("SAVED\n")
+                elif word == "DELETE":
+                    self.delete(path)
+                    self.host.out("DELETED\n")
                 else:
                     self.load(path)
                     self.host.out("LOADED\n")
@@ -392,7 +395,8 @@ class Interpreter:
                 if f.endswith(".bas"):
                     self.host.out(f[:-4] + "\n")
         elif cmd == "HELP":
-            self.host.out("RUN LIST NEW SAVE LOAD DIR\n"
+            self.host.out("RUN LIST NEW DIR\n"
+                          "SAVE LOAD DELETE\n"
                           "AUTO AUTORUN\nSETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
@@ -422,6 +426,17 @@ class Interpreter:
         with open(path, "w") as f:
             for row in self.listing():
                 f.write(row + "\n")
+
+    def delete(self, path):
+        """Remove a saved program; AUTORUN stops offering it."""
+        import os
+        self._check_dir()
+        try:
+            os.remove(path)
+        except OSError:
+            raise BasicError("NOT FOUND")
+        if self.autorun_name() == path[len(self.dir) + 1:-4]:
+            os.remove(self.dir + "/autorun.txt")
 
     def load(self, path):
         self._check_dir()
