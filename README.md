@@ -155,7 +155,9 @@ it is not offered if the app opens before then.
 
 ## Examples
 
-`examples/` holds programs to try. Copy them to `/basic` on the badge:
+`examples/` holds programs to try. The first time TildaBASIC starts, it copies
+HELLO, GUESS, RAINBOW, FLOWER and ADVENTURE into your programs folder (once
+only, and never over a program of the same name). To add the rest by hand:
 
     mpremote fs mkdir :/basic
     mpremote fs cp examples/*.bas :/basic/

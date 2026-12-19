@@ -18,6 +18,9 @@ REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 100
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
+# examples copied into the programs folder on first start (the rest stay in examples/)
+STARTERS = ("HELLO", "GUESS", "RAINBOW", "FLOWER", "ADVENTURE")
+STARTERS_DONE = "tildabasic.examples"
 
 
 class BasicApp(app.App):
@@ -44,8 +47,11 @@ class BasicApp(app.App):
                 self._apply(name, self.prefs[name])
             except BasicError as e:
                 print("basic: setting", name, e)
+        added = self._add_examples()
         self.menu = self.basic.autorun_name()    # start screen choice
         self.term.write("TILDABASIC\n")
+        if added:
+            self.term.write("EXAMPLES ADDED:\nTYPE DIR\n")
         if self.menu:
             self.term.write("\nENTER: RUN\n %s\nESC: PROMPT\n" % self.menu)
         else:
@@ -108,6 +114,53 @@ class BasicApp(app.App):
             self.term.clear()
             self.term.write("READY\n")
             self._type(name)
+
+    def _add_examples(self):
+        """First start: copy STARTERS from the app's examples/ into the programs
+        folder. Done once (remembered in settings); existing files are kept.
+        Returns how many were copied."""
+        store = self.prefs.store
+        try:
+            if not STARTERS or store is None or store.get(STARTERS_DONE):
+                return 0
+            import os
+            here = __file__.rsplit("/", 1)[0]
+            if not here.startswith("/"):
+                here = "/" + here        # the badge gives apps/... without the /
+            source = here + "/examples"
+            try:
+                os.stat(source)
+            except OSError:
+                return 0                 # installed without examples
+            self.basic._check_dir()      # SD card chosen but not there: try next time
+            try:
+                os.mkdir(self.basic.dir)
+            except OSError:
+                pass
+            added = 0
+            for name in STARTERS:
+                src = "%s/%s.bas" % (source, name)
+                dst = "%s/%s.bas" % (self.basic.dir, name)
+                try:
+                    os.stat(src)
+                except OSError:
+                    continue
+                try:
+                    os.stat(dst)
+                    continue             # never replace a program
+                except OSError:
+                    pass
+                with open(src) as f:
+                    text = f.read()
+                with open(dst, "w") as f:
+                    f.write(text)
+                added += 1
+            store.set(STARTERS_DONE, True)
+            store.save()
+            return added
+        except Exception as e:           # never stop the app starting
+            print("basic: examples:", repr(e))
+            return 0
 
     # ---- the SETTINGS menu -----------------------------------------------
 

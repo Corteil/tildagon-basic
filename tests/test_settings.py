@@ -6,6 +6,9 @@ import types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_basic as tb                                  # noqa: E402  (fake badge modules)
 from test_basic import Btn, Ev, TYPES, new, out, type_line   # noqa: E402
+import tb.app as tb_app                                  # noqa: E402
+
+tb_app.STARTERS = ()           # only test_examples_added copies examples
 
 store = {}
 saves = []
@@ -133,6 +136,39 @@ def test_turtle_speed():
     a = tb.run("10 FD 90", new())            # a new start: speed 3 = 90 pixels a second
     assert a.badge.speed == 3
     assert new().badge.start_speed == 3
+
+
+def test_examples_added():
+    import tempfile
+    from tb.basic import Interpreter
+    store.clear()
+    folder = tempfile.mkdtemp() + "/basic"
+    os.makedirs(folder)
+    with open(folder + "/GUESS.bas", "w") as f:
+        f.write("10 REM MINE\n")                # a program of the same name: kept
+    old = Interpreter.__init__.__defaults__
+    Interpreter.__init__.__defaults__ = (folder,)
+    tb_app.STARTERS = ("HELLO", "GUESS", "ADVENTURE", "MISSING")
+    try:
+        a = tb_app.BasicApp()
+        assert sorted(os.listdir(folder)) == ["ADVENTURE.bas", "GUESS.bas", "HELLO.bas"]
+        assert open(folder + "/GUESS.bas").read() == "10 REM MINE\n"
+        assert "EXAMPLES ADDED:" in out(a) and store["tildabasic.examples"] is True
+        os.remove(folder + "/HELLO.bas")         # deleted by the user
+        b = tb_app.BasicApp()                        # second start: nothing again
+        assert "HELLO.bas" not in os.listdir(folder) and "EXAMPLES" not in out(b)
+        store.clear()
+        Interpreter.__init__.__defaults__ = ("/sdcard/basic",)
+        real = os.stat
+        os.stat = lambda p: (_ for _ in ()).throw(OSError(2)) if p == "/sdcard" else real(p)
+        try:
+            c = tb_app.BasicApp()                    # SD card missing: try next start
+        finally:
+            os.stat = real
+        assert "tildabasic.examples" not in store and "EXAMPLES" not in out(c)
+    finally:
+        Interpreter.__init__.__defaults__ = old
+        tb_app.STARTERS = ()
 
 
 def test_bad_store():

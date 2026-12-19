@@ -256,8 +256,8 @@ The badge remembers these each time TildaBASIC starts.
 
 ## Example programs
 
-If the examples have been copied to the badge, `DIR` lists them. Load one and
-run it:
+The first time TildaBASIC starts, it adds HELLO, GUESS, RAINBOW, FLOWER and
+ADVENTURE to your programs, and `DIR` lists them. Load one and run it:
 
     LOAD ADVENTURE
     RUN
@@ -273,6 +273,8 @@ run it:
 | `TILT` | Roll a ball by tilting the badge |
 | `TUNE` | Twinkle Twinkle Little Star, with the LEDs |
 | `ADVENTURE` | *Lights Out*, a small text adventure. Type HELP |
+
+The others are in the `examples` folder of the TildaBASIC repo.
 
 `LIST` shows how any of them work.
 
