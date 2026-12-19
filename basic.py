@@ -334,12 +334,26 @@ class Interpreter:
             return ""
         return "%d %s" % (n, self.program.get(n, ""))    # existing: edit it
 
+    def _autorun_file(self):
+        """Kept on flash, so it is there with or without the SD card."""
+        flash = BADGE_DIR if self._dir in (AUTO_DIR, SD_DIR) else self._dir
+        return flash + "/autorun.txt"
+
     def autorun_name(self):
+        """The program to offer at start, as SD:NAME, FLASH:NAME or NAME."""
         try:
-            with open(self.dir + "/autorun.txt") as f:
+            with open(self._autorun_file()) as f:
                 return f.read().strip() or None
         except OSError:
             return None
+
+    def _place_name(self, path):
+        """A path back to SD:NAME / FLASH:NAME (NAME in any other folder)."""
+        folder, name = path.rsplit("/", 1)
+        for where in PLACES:
+            if folder == PLACES[where]:
+                return "%s:%s" % (where, name[:-4])
+        return name[:-4]
 
     def set_autorun(self, text):
         import os
@@ -348,17 +362,22 @@ class Interpreter:
             return
         if text.upper() == "OFF":
             if self.autorun_name():
-                os.remove(self.dir + "/autorun.txt")
+                os.remove(self._autorun_file())
             self.host.out("AUTORUN OFF\n")
             return
-        path = self._filename(text, places=False)    # AUTORUN is for this place
-        self._check_dir()
+        path = self._filename(text)              # SD:NAME, FLASH:NAME or here
+        self._check_path(path)
         try:
             os.stat(path)
         except OSError:
             raise BasicError("NOT FOUND")
-        with open(self.dir + "/autorun.txt", "w") as f:
-            f.write(path[len(self.dir) + 1:-4])
+        where = self._autorun_file()
+        try:
+            os.mkdir(where.rsplit("/", 1)[0])
+        except OSError:
+            pass
+        with open(where, "w") as f:
+            f.write(self._place_name(path))      # where it is now, for good
         self.host.out("AUTORUN SET\n")
 
     def start_autorun(self, name):
@@ -468,7 +487,7 @@ class Interpreter:
 
     def _check_path(self, path):
         """Anything on the SD card needs the card."""
-        if path.startswith("/sdcard/") and not sd_mounted():
+        if (path.startswith("/sdcard/") or path.startswith(PLACES["SD"] + "/")) and not sd_mounted():
             raise BasicError("NO SD CARD")
 
     def _check_dir(self):
@@ -493,8 +512,13 @@ class Interpreter:
             os.remove(path)
         except OSError:
             raise BasicError("NOT FOUND")
-        if path.rsplit("/", 1)[0] == self.dir and self.autorun_name() == path[len(self.dir) + 1:-4]:
-            os.remove(self.dir + "/autorun.txt")
+        name = self.autorun_name()
+        if name:
+            try:
+                if self._filename(name) == path:
+                    os.remove(self._autorun_file())
+            except BasicError:
+                pass
 
     def load(self, path):
         self._check_path(path)

@@ -43,13 +43,15 @@ them. SETTINGS > FILES can fix them to one place instead. To reach the other
 place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
 `DELETE FLASH:OLD`.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
-`AUTORUN MYGAME` offers to run it each time the app starts.
+`AUTORUN MYGAME` offers to run it each time the app starts. It remembers where
+the program is (or say `AUTORUN SD:MYGAME` / `AUTORUN FLASH:MYGAME`), and the
+choice is kept on flash, so it works whether or not a card is in.
 
 ## Language
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
-`AUTORUN name`, `AUTORUN OFF`, `SETTINGS`.
+`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that
@@ -155,8 +157,8 @@ program change the sound until you leave the app. AUTO (the usual) decides
 each time you save, load or list, so programs on the badge are not shown while
 a card is in. With SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR` and
 `DELETE` say `?NO SD CARD`. The SD card appears about 20 seconds after the
-badge starts, so before then AUTO uses the badge, and an `AUTORUN` program on
-the card is not offered.
+badge starts, so before then AUTO uses the badge; an `AUTORUN` program on the
+card is still offered, and says `?NO SD CARD` if the card isn't in yet.
 
 ## Examples
 

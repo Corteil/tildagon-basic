@@ -219,6 +219,8 @@ Change the ring colour by tilting the badge:
 
 `AUTORUN GAME` adds a choice to the start screen for the saved program `GAME`. Press ENTER (or badge C) to run it, or ESC (or badge F) for the prompt. `AUTORUN OFF` removes it.
 
+It remembers where `GAME` is, the SD card or flash. `AUTORUN SD:GAME` or `AUTORUN FLASH:GAME` picks the place yourself. If the program is on the card and the card isn't in, ENTER says `?NO SD CARD`.
+
 ## Saving and errors
 
     SAVE GAME
@@ -304,7 +306,7 @@ Type these at the prompt, not inside a program.
 | `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |
 | `DELETE name` | Deletes a saved program |
 | `AUTO [start[,step]]` | Types line numbers for you. ENTER on a bare number, or ESC, ends it |
-| `AUTORUN name` | Offers to run that saved program on the start screen |
+| `AUTORUN [SD:\|FLASH:]name` | Offers to run that saved program on the start screen |
 | `AUTORUN OFF` | Removes the start screen choice |
 | `HELP` | Shows the commands |
 | `SETTINGS` | Opens the settings menu |

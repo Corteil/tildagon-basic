@@ -159,6 +159,26 @@ def test_dir_places():
             a.basic.enter(row)
         assert out(a) == ("FLASH:\nHOME\nFLASH:\nHOME\nDELETED\nSD CARD:\n"
                           "?DIR SD OR FLASH\n?BAD NAME"), out(a)
+        # AUTORUN from either place; the choice is kept on flash
+        a.basic.enter('SAVE SD:AWAY')
+        a.basic.enter("AUTORUN SD:AWAY")
+        assert open(root + "/basic/autorun.txt").read() == "SD:AWAY"
+        a.basic.enter("AUTORUN HOME")             # plain name: where it is now
+        assert a.basic.autorun_name() == "FLASH:HOME"
+        a.basic.enter("AUTORUN SD:AWAY")
+        a.term.clear()
+        a.basic.start_autorun(a.basic.autorun_name())
+        tb.finish(a)
+        assert out(a) == "HI", out(a)            # ran AWAY from the card
+        card[0] = False
+        a.term.clear()
+        a.basic.start_autorun("SD:AWAY")
+        assert out(a) == "?NO SD CARD", out(a)   # card gone: says so
+        card[0] = True
+        a.basic.enter("DELETE FLASH:HOME")       # not the autorun one: kept
+        assert a.basic.autorun_name() == "SD:AWAY"
+        a.basic.enter("DELETE SD:AWAY")          # the autorun one: off
+        assert a.basic.autorun_name() is None
     finally:
         tbb.PLACES.clear()
         tbb.PLACES.update(real_places)
@@ -167,7 +187,7 @@ def test_dir_places():
         a.term.clear()
         for row in ("DIR SD", "SAVE SD:X", "LOAD SD:X", "DELETE SD:X", "AUTORUN SD:X"):
             a.basic.enter(row)
-        assert out(a) == "?NO SD CARD\n" * 4 + "?BAD NAME", out(a)
+        assert out(a) == "\n".join(["?NO SD CARD"] * 5), out(a)
     finally:
         tbb.sd_mounted = real_mounted
 
