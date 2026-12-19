@@ -15,7 +15,8 @@ from . import setup_menu
 
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
-MAX_TYPED = 100
+MAX_TYPED = 250
+BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
 # examples copied into the programs folder on first start (the rest stay in examples/)
@@ -30,6 +31,10 @@ class BasicApp(app.App):
         self.badge = Badge(self, self.term)
         self.basic = Interpreter(self.badge)
         self.typed = ""
+        self.pos = 0                 # cursor position in typed
+        self.cursor = "LINE"         # or BLOCK (SETTINGS > FONT > CURSOR)
+        self.blink_from = time.ticks_ms()
+        self.blink = 0               # 0 = cursor showing, 1 = hidden
         self.last = ""
         self.held = set()
         self.keys = []               # presses waiting for INKEY$
@@ -88,7 +93,7 @@ class BasicApp(app.App):
                 self.basic.brk()
             elif self.basic.auto:
                 self.basic.auto = None
-                self.typed = ""
+                self._set_typed("")
             else:
                 self.leaving = True
         elif not self.basic.running:
@@ -173,7 +178,8 @@ class BasicApp(app.App):
 
     def close_settings(self):
         b = self.badge
-        lines, scroll, cols, self.typed, b.shapes, b.pen, turtle = self.saved
+        lines, scroll, cols, typed, b.shapes, b.pen, turtle = self.saved
+        self._set_typed(typed)
         b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden = turtle
         self.term.lines = lines
         self.term.scroll = scroll if cols == self.term.cols else 0   # re-wrapped: bottom
@@ -216,16 +222,25 @@ class BasicApp(app.App):
             self.basic.dir = path
         elif name == "speed":
             b.start_speed = b.speed = value
+        elif name == "cursor":
+            self.cursor = value
         elif name == "test":
             b.tone(523, 150)
 
+    def _set_typed(self, text):
+        self.typed = text
+        self.pos = len(text)
+
     def _key(self, name):
         basic = self.basic
+        self.blink_from = time.ticks_ms()        # show the cursor while typing
+        self.blink = 0
         if name == "ESCAPE":
             if basic.running:
                 basic.brk()
             basic.auto = None
-            self.typed = ""
+            basic.pending = None
+            self._set_typed("")
             return
         if basic.running and basic.waiting is None:
             if name == "SPACE":      # keys are for INKEY$ while running
@@ -234,16 +249,23 @@ class BasicApp(app.App):
                 self.keys.append(name)
             return
         if name == "ENTER":
-            text, self.typed = self.typed, ""
+            text = self.typed
+            self._set_typed("")
             self.term.write((text if basic.waiting else "> " + text) + "\n")
             if basic.waiting is None and text:
                 self.last = text
             basic.enter(text)
-            self.typed = basic.prefill()
+            self._set_typed(basic.prefill())
         elif name == "BACKSPACE":
-            self.typed = self.typed[:-1]
+            if self.pos:
+                self.typed = self.typed[:self.pos - 1] + self.typed[self.pos:]
+                self.pos -= 1
+        elif name == "LEFT":
+            self.pos = max(0, self.pos - 1)
+        elif name == "RIGHT":
+            self.pos = min(len(self.typed), self.pos + 1)
         elif name == "UP":
-            self.typed = self.last
+            self._set_typed(self.last)
         elif name == "SPACE":
             self._type(" ")
         elif len(name) == 1:
@@ -251,7 +273,8 @@ class BasicApp(app.App):
 
     def _type(self, c):
         if len(self.typed) < MAX_TYPED:
-            self.typed += c
+            self.typed = self.typed[:self.pos] + c + self.typed[self.pos:]
+            self.pos += 1
             self.term.scroll = 0
 
     def _popped(self, event):
@@ -283,6 +306,10 @@ class BasicApp(app.App):
         self.idle += delta
         dirty, self.badge.dirty = self.badge.dirty, False
         dirty = dirty or self.badge.anim is not None
+        blink = (time.ticks_diff(time.ticks_ms(), self.blink_from) // BLINK_MS) % 2
+        if blink != self.blink:
+            self.blink = blink
+            dirty = dirty or self._prompt()
         if dirty or self.idle >= REDRAW_MS:
             self.idle = 0
             return True
@@ -328,14 +355,31 @@ class BasicApp(app.App):
         ctx.text_align = ctx.LEFT
         ctx.text_baseline = ctx.MIDDLE
         ctx.rgb(*self.ink)
-        basic = self.basic
-        prompt = not self.menu and (
-            not basic.running or basic.waiting is not None)
+        prompt = self._prompt()
         top = -(rows - 1) * step / 2
-        for i, row in enumerate(self.term.view(self.typed, prompt)):
+        view = self.term.view(self.typed, prompt, self.pos)
+        for i, row in enumerate(view):
             ctx.move_to(-80, top + i * step).text(row)
+        if self.term.cursor_at and not self.blink:
+            r, c = self.term.cursor_at
+            row = view[r]
+            x = -80 + ctx.text_width(row[:c])
+            ch = row[c] if c < len(row) else " "
+            w = ctx.text_width(ch) if ch != " " else font_size * 0.5
+            y = top + r * step
+            if self.cursor == "BLOCK":
+                ctx.rectangle(x, y - font_size / 2, w, font_size).fill()
+                ctx.rgb(0, 0, 0).move_to(x, y).text(ch)      # the letter shows through
+            else:
+                ctx.rectangle(x, y + font_size * 0.4, w, 2).fill()
         ctx.restore()
         self.draw_overlays(ctx)
+
+    def _prompt(self):
+        """Is the line being typed on screen?"""
+        basic = self.basic
+        return not self.menu and not self.setup and (
+            not basic.running or basic.waiting is not None)
 
     def _draw_setup(self, ctx):
         menu = self.setup

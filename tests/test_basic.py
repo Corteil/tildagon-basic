@@ -342,7 +342,7 @@ def test_speed_does_not_block():
     for _ in range(50):                                 # 50 frames, each one quick
         t0 = now[0]
         a.update(10)
-        assert now[0] - t0 < 5, "update held the badge"
+        assert now[0] - t0 < 8, "update held the badge"     # fake clock: +1 a read
         now[0] += 10
     assert a.basic.running and a.basic.wake is not None and a.basic.pc == 2
     assert len(calls) <= 51                             # one look per frame, no spinning
@@ -416,6 +416,65 @@ def test_limits():
     finally:
         tbb.tokenize = real
     assert out(a) == "?OUT OF MEMORY" and not a.basic.running, out(a)
+
+
+def test_edit_and_cursor():
+    a = new()
+    a.basic.enter('20 PRINT "HELO"')
+    for c in "EDIT 20":
+        a._key("SPACE" if c == " " else c)
+    a._key("ENTER")
+    assert a.typed == '20 PRINT "HELO"' and a.pos == len(a.typed)
+    a._key("LEFT")
+    a._key("LEFT")                               # cursor before the O
+    a._key("L")                                  # typed in the middle
+    assert a.typed == '20 PRINT "HELLO"' and a.pos == 14
+    a._key("LEFT")
+    a._key("LEFT")                               # cursor just after the E
+    a._key("BACKSPACE")                          # deletes the E before the cursor
+    assert a.typed == '20 PRINT "HLLO"' and a.pos == 11
+    for _ in range(30):
+        a._key("RIGHT")                          # stops at the end
+    assert a.pos == len(a.typed)
+    a._key("ENTER")
+    assert a.basic.program[20] == 'PRINT "HLLO"'
+    a.term.clear()
+    a.basic.enter("EDIT 99")
+    assert out(a) == "?NO LINE 99"
+    a.basic.enter("EDIT 20")
+    a._set_typed(a.basic.prefill())
+    a._key("ESCAPE")                             # ESC: line left as it was
+    assert a.typed == "" and a.basic.program[20] == 'PRINT "HLLO"'
+
+    # where the cursor shows, including on a wrapped line
+    t = a.term
+    t.clear()
+    t.write("> X\n")
+    rows = t.view("ABCDEFGHIJKLMNOPQRSTUV", True, 20)       # 18 columns: wraps
+    assert rows[-2:] == ["ABCDEFGHIJKLMNOPQR", "STUV "] and t.cursor_at == (len(rows) - 1, 2)
+    t.view("AB", True)
+    assert t.cursor_at[1] == 2                              # at the end by default
+    t.view("AB", False)
+    assert t.cursor_at is None                              # not at a prompt
+
+
+def test_cursor_flash():
+    a = new()
+    a.update(10)
+    assert a.blink == 0
+    now[0] += 600                                # half a second on: hidden
+    assert a.update(10) and a.blink == 1
+    a.draw(Ctx())
+    a._key("A")                                  # typing shows it again
+    assert a.blink == 0
+    a.cursor = "BLOCK"
+    a.draw(Ctx())
+    a.basic.enter("10 GOTO 10")
+    a.basic.enter("RUN")
+    a.update(10)
+    now[0] += 600
+    a.update(10)
+    assert not a._prompt()                       # running: no cursor to flash
 
 
 def test_wait():
@@ -522,6 +581,9 @@ class Ctx:
 
     def __getattr__(self, name):
         return lambda *args: self
+
+    def text_width(self, s):
+        return 8.0 * len(s)
 
 
 if __name__ == "__main__":

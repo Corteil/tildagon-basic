@@ -17,7 +17,8 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 
 | To | Do this |
 |---|---|
-| Change a line | Type it again with the same number |
+| Change a line | `EDIT 20` puts line 20 on the prompt; change it and press ENTER |
+| Move along the line | LEFT and RIGHT; typing goes in at the cursor |
 | Delete a line | Type its number alone |
 | See the program | `LIST` |
 | Repeat your last command | UP |
@@ -258,6 +259,7 @@ the screen you were on comes back.
 |---|---|---|
 | FONT | SIZE | SMALL, MEDIUM or LARGE text |
 | FONT | COLOUR | GREEN, AMBER, WHITE or CYAN |
+| FONT | CURSOR | A flashing LINE or BLOCK |
 | SOUND | VOLUME, PORT, PINS | The same as `VOLUME`, `SOUNDPORT` and `SOUNDPINS`; TEST beeps |
 | FILES | SAVE TO | AUTO (the SD card if one is in), FLASH or SD CARD |
 | TURTLE | SPEED | The turtle speed each program starts with |
@@ -301,6 +303,7 @@ Type these at the prompt, not inside a program.
 | `RUN` | Runs the program from the first line, with variables cleared |
 | `LIST [n[-m]]` | Shows the program, one line, or a range of lines |
 | `NEW` | Erases the program, variables and screen |
+| `EDIT n` | Puts line n on the prompt to change. ESC leaves it as it was |
 | `SAVE name` | Saves the program. `SD:name` or `FLASH:name` picks the place |
 | `LOAD name` | Loads a saved program, replacing the current one |
 | `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |

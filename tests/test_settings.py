@@ -257,6 +257,15 @@ def test_examples_added():
         tb_app.STARTERS = ()
 
 
+def test_cursor_setting():
+    a = fresh()
+    a.open_settings()
+    for k in ("ENTER", "DOWN", "DOWN", "RIGHT", "ESCAPE", "ESCAPE"):
+        key(a, k)                            # FONT > CURSOR: LINE -> BLOCK
+    assert a.cursor == "BLOCK" and store["tildabasic.cursor"] == "BLOCK"
+    assert new().cursor == "BLOCK"           # kept for next time
+
+
 def test_bad_store():
     store.clear()
     store["tildabasic.size"] = "HUGE"

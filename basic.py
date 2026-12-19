@@ -208,7 +208,7 @@ STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN", "SETTINGS", "DELETE")
+            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT")
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
                + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
@@ -272,6 +272,7 @@ class Interpreter:
         self.vars = {}
         self.arrays = {}
         self.auto = None         # [next line number, step] during AUTO
+        self.pending = None      # a line EDIT puts on the prompt
         self.running = False
         self.waiting = None      # variable names INPUT is still waiting for
         self._reset([], {})
@@ -345,7 +346,10 @@ class Interpreter:
             self.host.out("?%s\n" % (e.__class__.__name__.upper()))
 
     def prefill(self):
-        """What AUTO puts on the line before you type."""
+        """What EDIT or AUTO puts on the line before you type."""
+        if self.pending is not None:
+            text, self.pending = self.pending, None
+            return text
         if not self.auto:
             return ""
         n = self.auto[0]
@@ -454,6 +458,12 @@ class Interpreter:
             for n in sorted(self.program):
                 if lo <= n <= hi:
                     self.host.out("%d %s\n" % (n, self.program[n]))
+        elif cmd == "EDIT":
+            n = self._int(line)
+            self._end_of(line)
+            if n not in self.program:
+                raise BasicError("NO LINE %d" % n)
+            self.pending = "%d %s" % (n, self.program[n])
         elif cmd == "SETTINGS":
             self._end_of(line)
             self.host.settings()
@@ -478,7 +488,7 @@ class Interpreter:
         elif cmd == "HELP":
             self.host.out("RUN LIST NEW DIR\n"
                           "SAVE LOAD DELETE\n"
-                          "AUTO AUTORUN\nSETTINGS\n"
+                          "AUTO AUTORUN\nEDIT SETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
     def _filename(self, text, places=True):

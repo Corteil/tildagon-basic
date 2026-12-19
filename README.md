@@ -21,11 +21,13 @@ For the example programs, see [Examples](#examples).
 |---|---|
 | ENTER | Run the line, or store it if it starts with a number |
 | UP | Recall the last command |
+| LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
 | ESC | Stop a program |
 | Badge F | Stop a program; press again to leave |
 | Badge A / D, or joystick up / down | Scroll the screen |
 
-A line number on its own deletes that line.
+A line number on its own deletes that line. `EDIT 20` puts line 20 on the
+prompt to change; ENTER stores it, ESC leaves it as it was.
 
 ## Saving and loading
 
@@ -52,7 +54,7 @@ choice is kept on flash, so it works whether or not a card is in.
 
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
-`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `SETTINGS`.
+`AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `SETTINGS`.
 
 `AUTO` types line numbers for you; ENTER on a bare number (or ESC) ends it.
 After `AUTORUN name`, the app starts with a screen offering to run that
@@ -147,6 +149,7 @@ Whatever was on the screen comes back when you leave.
 |---|---|---|
 | FONT | SIZE | SMALL (24 x 11), MEDIUM (18 x 9), LARGE (14 x 7) |
 | FONT | COLOUR | GREEN, AMBER, WHITE, CYAN |
+| FONT | CURSOR | LINE or BLOCK; it flashes, and stays on while you type |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
 | FILES | SAVE TO | AUTO (SD card if one is in, else flash), FLASH (`/basic`) or SD CARD (`/sdcard/basic`) |
 | TURTLE | SPEED | 0 to 10, the speed each program starts with |
