@@ -1,6 +1,8 @@
 # TildaBASIC
 
-A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard.
+A tiny BASIC for the EMF Tildagon badge, typed on the Keebdexpansion keyboard:
+graphics and turtle, LED ring and hexpansion LEDs, sound, tilt and GPS. Save to
+the badge or an SD card. Example games included.
 
 New to BASIC? Start with the [guide](GUIDE.md): examples for everything, and a glossary.
 
