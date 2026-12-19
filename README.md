@@ -201,3 +201,9 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
     python3 tests/test_settings.py
 
 Runs on a PC with stand-ins for the badge modules.
+
+## Licence
+
+MIT, see `LICENSE`. The text uses Cousine, a monospaced font (Apache 2.0)
+the app loads itself so columns line up like an 80s screen; see
+`fonts/README.md`.
