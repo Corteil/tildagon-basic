@@ -291,6 +291,33 @@ loads a program saved on the badge while a card is in.
 Programs can be up to 2000 lines. If the badge runs out of room, you see
 `?OUT OF MEMORY`.
 
+## Keeping data in a file
+
+A program forgets its variables when it ends. To keep something, such as a high
+score or a list, write it to a data file:
+
+    10 F = OPENOUT "BEST"
+    20 PRINT #F, 42
+    30 CLOSE #F
+
+and read it back, in another run or another program:
+
+    10 F = OPENIN "BEST"
+    20 IF F = 0 THEN PRINT "NO FILE YET" : END
+    30 INPUT #F, B
+    40 CLOSE #F
+    50 PRINT "BEST WAS "; B
+
+`OPENOUT` starts a file afresh, `OPENUP` adds to the end of one, and `OPENIN`
+reads one (or gives 0 if it isn't there). `F` is the file's channel number.
+`PRINT #F` writes each value on its own line, and `INPUT #F` reads one line
+into each variable. `EOF#F` is TRUE when there is no more to read, so a loop
+like `WHILE NOT EOF#F` reads to the end. Files close by themselves when the
+program ends.
+
+`DIR` shows data files with a `#` in front, and `DELETE #BEST` removes one. The
+NOTES example keeps a list this way.
+
 An error names the problem and, in a program, the line. For example, `?NO LINE 99 IN 10` means line 10 jumps to a line that does not exist. Type `LIST 10` to see it.
 
 ## Settings
@@ -329,6 +356,7 @@ ADVENTURE to your programs, and `DIR` lists them. Load one and run it:
 | `TILT` | Roll a ball by tilting the badge |
 | `TUNE` | Twinkle Twinkle Little Star, with the LEDs |
 | `ADVENTURE` | *Lights Out*, a small text adventure. Type HELP |
+| `NOTES` | A list of notes that stays between runs |
 
 The others are in the `examples` folder of the TildaBASIC repo.
 
@@ -354,6 +382,7 @@ Type these at the prompt, not inside a program.
 | `LOAD name` | Loads a saved program, replacing the current one |
 | `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |
 | `DELETE name` | Deletes a saved program |
+| `DELETE #name` | Deletes a data file |
 | `AUTO [start[,step]]` | Types line numbers for you. ENTER on a bare number, or ESC, ends it |
 | `AUTORUN [SD:\|FLASH:]name` | Offers to run that saved program on the start screen |
 | `AUTORUN OFF` | Removes the start screen choice |
@@ -387,6 +416,12 @@ Type these at the prompt, not inside a program.
 | `DATA items` | Holds text and numbers for `READ` |
 | `READ v[, v]` | Takes the next `DATA` items |
 | `RESTORE [n]` | Starts reading `DATA` again, from the start or line n |
+| `F = OPENOUT "name"` | Makes a new data file (empties an old one) |
+| `F = OPENUP "name"` | Opens a data file to add to the end |
+| `F = OPENIN "name"` | Opens a data file to read; 0 if there isn't one |
+| `PRINT #F, v[, v]` | Writes each value on a line of the file |
+| `INPUT #F, v[, v]` | Reads a line of the file into each variable |
+| `CLOSE #F`, `CLOSE` | Closes a file, or all of them |
 | `WAIT ms`, `PAUSE ms` | Waits, in milliseconds, without freezing the badge |
 | `REM text` | A comment, ignored |
 | `END`, `STOP` | Ends the program |
@@ -457,6 +492,7 @@ Type these at the prompt, not inside a program.
 | `SIN(x)`, `COS(x)`, `ATN(x)` | Sine, cosine, arctangent, in radians |
 | `PI` | 3.14159... |
 | `TIME` | Hundredths of a second since the app started, or since `TIME = n` |
+| `EOF#F`, `EOF(F)` | TRUE when a data file has nothing more to read |
 | `RND(n)` | A random whole number from 1 to n |
 | `RND()` | A random number from 0 up to 1 |
 

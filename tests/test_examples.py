@@ -10,7 +10,8 @@ EXAMPLES = os.path.join(tb.ROOT, "examples")
 INPUTS = {"HELLO": ["BRIAN"], "GUESS": [str(n) for n in range(1, 101)],
           "ADVENTURE": ["help", "w", "get torch", "s", "w", "look", "take the fuse", "e", "s",
                         "w", "s", "get key", "i", "n", "go west", "use fuse"],
-          "REACTION": ["Y", "N"], "MENU": ["1", "2", "3", "4", "0"]}
+          "REACTION": ["Y", "N"], "MENU": ["1", "2", "3", "4", "0"],
+          "NOTES": ["BUY MILK", "FEED CAT", ""]}
 
 
 def run_example(name, frames=6000):
@@ -53,6 +54,8 @@ def test_all():
     assert text.count("TOO SLOW!") == 2 and "BEST" not in text, text
     text = run_example("MENU")[1]
     assert text.endswith("PICK? BYE!"), text        # after STAR clears the screen
+    text = run_example("NOTES")[1]
+    assert text.startswith("NO NOTES YET") and "1: BUY MILK2: FEED CAT" in text, text
     assert len(run_example("SPIRAL")[0].badge.shapes) == 120
     assert run_example("RAINBOW")[0].basic.running          # still going
     a = run_example("FLOWER")[0]

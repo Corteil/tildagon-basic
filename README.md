@@ -121,6 +121,30 @@ elements in all.
 takes the next ones in order, and `RESTORE` starts again from the first, or
 `RESTORE 2000` from that line. `?OUT OF DATA` when there are none left.
 
+### Data files
+
+Programs can keep data between runs, in text files next to the programs (on
+the SD card when one is in), in the style of BBC BASIC:
+
+    10 F = OPENOUT "SCORES"
+    20 PRINT #F, NAME$, SCORE
+    30 CLOSE #F
+
+`OPENOUT "NAME"` makes a new file (or empties one), `OPENUP "NAME"` adds to
+the end of one (making it if needed) and `OPENIN "NAME"` reads one. Each gives
+a channel number for `PRINT #F, ..`, `INPUT #F, ..` and `CLOSE #F`; `OPENIN`
+gives 0 if there is no such file. `SD:` and `FLASH:` work as with `SAVE`, and
+for a name made from text use brackets: `OPENOUT("DAY" + STR$(D))`.
+
+`PRINT #F` puts each value on a line of its own, and `INPUT #F` reads a line
+into each variable (text keeps its commas). `EOF#F` (or `EOF(F)`) is TRUE when
+there is nothing more to read. `CLOSE` or `CLOSE #0` closes them all, and
+files close by themselves when a program ends or stops. Up to 4 can be open.
+
+`DIR` lists data files after the programs, with a `#` in front, and
+`DELETE #SCORES` removes one. They are plain text: `SCORES.txt` in the
+programs folder.
+
 ### Size
 
 Programs can be up to 2000 lines. `RUN` takes about 330 bytes a line, so a
@@ -216,6 +240,7 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 | `REACTION` | `TIME`, `REPEAT .. UNTIL`, `WHILE .. WEND`: a reaction-time game |
 | `MENU` | `ON n GOSUB` and `WHILE .. WEND`: pick lights, a tune or a star |
 | `ADVENTURE` | `DATA`, `READ`, `UPPER$`, `INSTR`: *Lights Out*, a tiny text adventure (type HELP) |
+| `NOTES` | `OPENIN`, `OPENUP`, `PRINT #`, `INPUT #`, `EOF`: a list kept in a file |
 
 ## Tests
 

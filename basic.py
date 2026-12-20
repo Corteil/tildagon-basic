@@ -12,11 +12,12 @@ class BasicError(Exception):
 
 
 OPS2 = ("<=", ">=", "<>")
-OPS1 = "+-*/^()=<>,;:"
+OPS1 = "+-*/^()=<>,;:#"
 DIGITS = "0123456789"
 MAX_LINES = 2000             # about 330 bytes each after RUN: 2000 leaves ~1 MB free
 MAX_TEXT = 255
 MAX_CELLS = 1000             # in all arrays together
+MAX_FILES = 4                # data files open at once
 
 
 AUTO_DIR = "auto"            # programs on the SD card if one is in, else the badge
@@ -207,14 +208,16 @@ TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL",
 STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE",
-              "DEF", "PROC", "ENDPROC", "REPEAT", "UNTIL", "WHILE", "WEND", "ON", "EXIT")
+              "DEF", "PROC", "ENDPROC", "REPEAT", "UNTIL", "WHILE", "WEND", "ON", "EXIT",
+              "CLOSE")
+FILE_FUNCTIONS = ("OPENIN", "OPENOUT", "OPENUP", "EOF")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
             "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM", "FIND")
 PRINT_ONLY = ("TAB", "SPC")
 LINE_REFS = ("GOTO", "GOSUB", "THEN", "ELSE", "RESTORE")    # words RENUM follows
 MAX_DEPTH = 50                   # GOSUBs and PROCs waiting to return
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
-               + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS + PRINT_ONLY
+               + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS + PRINT_ONLY + FILE_FUNCTIONS
                + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE",
                   "TIME"))
 MAX_LOOPS = 20                   # REPEATs and WHILEs open at once
@@ -339,6 +342,7 @@ class Interpreter:
         self.running = False
         self.waiting = None      # variable names INPUT is still waiting for
         self.clock = host.ticks_after(0)   # TIME counts from here; TIME = n moves it
+        self.files = {}          # channel -> [file, "r" or "w", lines read ahead]
         self._reset([], {})
 
     def _reset(self, code, index):
@@ -387,7 +391,18 @@ class Interpreter:
                 self.set_autorun(text[len(word):].strip())
                 return
             if word in ("SAVE", "LOAD", "DELETE"):   # the name is not BASIC code
-                path = self._filename(text[len(word):])
+                name = text[len(word):].strip()
+                if word == "DELETE" and name.startswith("#"):   # a data file
+                    path = self._filename(name[1:], ext="txt")
+                    self._check_path(path)
+                    import os
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        raise BasicError("NOT FOUND")
+                    self.host.out("DELETED\n")
+                    return
+                path = self._filename(name)
                 if word == "SAVE":
                     self.save(path)
                     self.host.out("SAVED\n")
@@ -567,6 +582,9 @@ class Interpreter:
             for f in names:
                 if f.endswith(".bas"):
                     self.host.out(f[:-4] + "\n")
+            for f in names:                # data files: #NAME
+                if f.endswith(".txt"):
+                    self.host.out("#" + f[:-4] + "\n")
         elif cmd == "RENUM":
             start, step = 10, 10
             if not line.done():
@@ -582,10 +600,12 @@ class Interpreter:
                           "AUTO AUTORUN\nEDIT RENUM FIND\n"
                           "SETTINGS\n"
                           "LOOPS: FOR REPEAT WHILE\n"
+                          "FILES: OPENIN OPENOUT\n"
+                          "OPENUP CLOSE EOF\n"
                           "ESC STOPS A PROGRAM\n"
                           "EXIT LEAVES THE APP\n")
 
-    def _filename(self, text, places=True):
+    def _filename(self, text, places=True, ext="bas"):
         """NAME, or SD:NAME / FLASH:NAME for that place, to a path."""
         name = text.strip().strip('"').upper()
         folder = self.dir
@@ -597,7 +617,7 @@ class Interpreter:
         if not name or len(name) > 24 or not all(
                 is_alpha(c) or c in DIGITS or c in "_-" for c in name):
             raise BasicError("BAD NAME")
-        return "%s/%s.bas" % (folder, name)
+        return "%s/%s.%s" % (folder, name, ext)
 
     @property
     def dir(self):
@@ -676,6 +696,7 @@ class Interpreter:
             index[n] = len(code)
             code.extend((n, s) for s in split_statements(tokenize(self.program[n])))
         self.vars, self.arrays = {}, {}
+        self.close_files()
         self._reset(code, index)
         self._find_procs()
         for n, tokens in code:
@@ -738,6 +759,7 @@ class Interpreter:
         return items
 
     def stop(self, message=None):
+        self.close_files()
         was = self.running
         self.running = False
         self.waiting = None
@@ -886,7 +908,21 @@ class Interpreter:
             self.data_pos = pos
             return
         if word == "PRINT":
-            self._print(line)
+            if line.accept("#"):
+                self._print_file(line)
+            else:
+                self._print(line)
+            return
+        if word == "CLOSE":            # CLOSE #F, or CLOSE / CLOSE #0 for all
+            ch = 0
+            if line.accept("#"):
+                ch = self._int(line)
+            self._end_of(line)
+            if ch == 0:
+                self.close_files()
+            else:
+                self._channel(ch)
+                self.close_files(ch)
             return
         if word == "LET":
             target = self._target(line)
@@ -936,6 +972,8 @@ class Interpreter:
             self._end_of(line)
             self.stop()
             self.host.exit()
+        elif word == "INPUT" and line.accept("#"):
+            self._input_file(line)
         elif word == "INPUT":
             prompt = ""
             if line.peek()[0] == "str":
@@ -1098,6 +1136,94 @@ class Interpreter:
         else:
             cells, at = self._cell(name, index)
             cells[at] = value
+
+    # ---- data files ----------------------------------------------------
+
+    def close_files(self, ch=None):
+        for c in ([ch] if ch else list(self.files)):
+            entry = self.files.pop(c, None)
+            if entry:
+                try:
+                    entry[0].close()
+                except OSError:
+                    pass
+
+    def _channel(self, ch, mode=None):
+        entry = self.files.get(ch)
+        if entry is None:
+            raise BasicError("FILE NOT OPEN")
+        if mode and entry[1] != mode:
+            raise BasicError("FILE IS FOR " + ("READING" if entry[1] == "r" else "WRITING"))
+        return entry
+
+    def _file_function(self, name, line):
+        if name == "EOF":                       # EOF#F or EOF(F): TRUE at the end
+            if line.accept("#"):
+                ch = int(num(self._atom(line)))
+            else:
+                ch = int(num(self._args(line, 1, True)[0]))
+            return 1 if self._read_ahead(self._channel(ch, "r")) is None else 0
+        path = self._filename(txt(self._atom(line)), ext="txt")
+        self._check_path(path)
+        if len(self.files) >= MAX_FILES:
+            raise BasicError("TOO MANY FILES")
+        if name != "OPENIN":
+            import os
+            try:
+                os.mkdir(path.rsplit("/", 1)[0])
+            except OSError:
+                pass
+        try:
+            f = open(path, {"OPENIN": "r", "OPENOUT": "w", "OPENUP": "a"}[name])
+        except OSError:
+            if name == "OPENIN":
+                return 0                        # BBC style: 0 = not there
+            raise BasicError("CANNOT OPEN FILE")
+        ch = 1
+        while ch in self.files:
+            ch += 1
+        self.files[ch] = [f, "r" if name == "OPENIN" else "w", []]
+        return ch
+
+    def _read_ahead(self, entry):
+        """The next line of a file being read, without taking it; None at the end."""
+        if not entry[2]:
+            row = entry[0].readline()
+            if not row:
+                return None
+            entry[2].append(row.rstrip("\r\n"))
+        return entry[2][0]
+
+    def _print_file(self, line):
+        """PRINT #F, a, b$: each value on a line of its own."""
+        f = self._channel(self._int(line), "w")[0]
+        while line.accept(",") or line.accept(";"):
+            if line.done():
+                break
+            f.write(fmt(self._expr(line)) + "\n")
+        self._end_of(line)
+
+    def _input_file(self, line):
+        """INPUT #F, a, b$: a line of the file into each."""
+        entry = self._channel(self._int(line), "r")
+        targets = []
+        while line.accept(","):
+            targets.append(self._target(line))
+        self._end_of(line)
+        if not targets:
+            raise BasicError("SYNTAX ERROR")
+        for target in targets:
+            row = self._read_ahead(entry)
+            if row is None:
+                raise BasicError("END OF FILE")
+            entry[2].pop(0)
+            if target[0].endswith("$"):
+                self._assign(target, row[:MAX_TEXT])
+            else:
+                try:
+                    self._assign(target, parse_number(row.strip()))
+                except (ValueError, BasicError):
+                    raise BasicError("NOT A NUMBER IN FILE")
 
     def _print(self, line):
         out, newline = "", True
@@ -1311,6 +1437,8 @@ class Interpreter:
             return math.pi
         if v == "TIME":                          # hundredths of a second
             return -self.host.ticks_left(self.clock) // 10
+        if v in FILE_FUNCTIONS:
+            return self._file_function(v, line)
         if v in TEXT_FUNCTIONS:
             return self._text(v, line)
         if v in MATHS:
