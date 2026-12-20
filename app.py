@@ -280,6 +280,11 @@ class BasicApp(app.App):
             return
         if name == "ENTER" and not self.typed and basic.waiting is None and self._pick():
             return
+        if (name == "ENTER" and not self.typed and basic.waiting is None
+                and basic.error_line in basic.program):
+            n, basic.error_line = basic.error_line, None   # after an error: fix it
+            self._set_typed("%d %s" % (n, basic.program[n]))
+            return
         if name == "ENTER":
             text = self.typed
             self._set_typed("")
@@ -310,11 +315,19 @@ class BasicApp(app.App):
             self._type(name)
 
     def _program_start(self):
-        """Index in the screen's lines of the program's first line, as last
-        listed, or None when it isn't on the screen."""
+        """Index in the screen's lines of the first line of the last LIST or
+        FIND, else of the program's first line as last listed; None when
+        neither is on the screen."""
         program = self.basic.program
         if not program:
             return None
+        lines = self.term.lines
+        for i in range(len(lines) - 2, -1, -1):
+            head = lines[i][:6].upper()
+            if head in ("> LIST", "> FIND"):
+                if i + 1 < len(lines) - 1 and lines[i + 1][:1].isdigit():
+                    return i + 1
+                break
         first = min(program)
         text = "%d %s" % (first, program[first])
         lines = self.term.lines

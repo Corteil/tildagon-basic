@@ -25,6 +25,7 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 | Stop a program | ESC, or badge button F |
 | Scroll the screen | TRIANGLE and CROSS (half a screen), or badge buttons A and D. Then UP and DOWN go a line at a time |
 | Change a line you can see | `LIST`, scroll until the line is highlighted, press ENTER |
+| Fix the line an error stopped in | Press ENTER straight after the error message |
 
 To make the text bigger or smaller, change its colour, or set where programs
 are saved, type `SETTINGS`. See [Settings](#settings).
@@ -326,6 +327,7 @@ Type these at the prompt, not inside a program.
 | `NEW` | Erases the program, variables and screen |
 | `EDIT n` | Puts line n on the prompt to change. ESC leaves it as it was |
 | `RENUM [start[,step]]` | Numbers the lines 10, 20, 30... and fixes the `GOTO`s and `GOSUB`s to match |
+| `FIND "text"` | Lists the lines with that text in them, in any case. Scroll to one and press ENTER to change it |
 | `SAVE name` | Saves the program. `SD:name` or `FLASH:name` picks the place |
 | `LOAD name` | Loads a saved program, replacing the current one |
 | `DIR [SD\|FLASH]` | Lists saved programs, here or in one place |

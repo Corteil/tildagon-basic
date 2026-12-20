@@ -37,6 +37,10 @@ goes back to the bottom. The screen keeps the last 2500 lines.
 A line number on its own deletes that line. `EDIT 20` puts line 20 on the
 prompt to change; ENTER stores it, ESC leaves it as it was.
 
+When a program stops with an error (or BREAK) in a line, such as
+`?DIVIDE BY ZERO IN 20`, pressing ENTER on the empty prompt puts line 20 on
+the prompt to fix.
+
 ## Saving and loading
 
     SAVE MYGAME      saves the program in memory as MYGAME.bas
@@ -63,7 +67,10 @@ choice is kept on flash, so it works whether or not a card is in.
 Commands (typed at the prompt): `RUN`, `LIST [n[-m]]`, `NEW`, `SAVE name`,
 `LOAD name`, `DIR [SD|FLASH]`, `DELETE name`, `HELP`, `AUTO [start[,step]]`,
 `AUTORUN [SD:|FLASH:]name`, `AUTORUN OFF`, `EDIT n`, `RENUM [start[,step]]`,
-`SETTINGS`.
+`FIND "text"`, `SETTINGS`.
+
+`FIND "TORCH"` lists the lines with TORCH in them (any case). Scroll to one
+and press ENTER to change it.
 
 `RENUM` numbers the lines 10, 20, 30... (or from `start` in steps of `step`)
 and changes the numbers after `GOTO`, `GOSUB`, `THEN`, `ELSE` and `RESTORE`

@@ -209,7 +209,7 @@ STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE",
               "DEF", "PROC", "ENDPROC")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
-            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM")
+            "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM", "FIND")
 PRINT_ONLY = ("TAB", "SPC")
 LINE_REFS = ("GOTO", "GOSUB", "THEN", "ELSE", "RESTORE")    # words RENUM follows
 MAX_DEPTH = 50                   # GOSUBs and PROCs waiting to return
@@ -316,6 +316,7 @@ class Interpreter:
         self.arrays = {}
         self.auto = None         # [next line number, step] during AUTO
         self.pending = None      # a line EDIT puts on the prompt
+        self.error_line = None   # the line the last error (or BREAK) was in
         self.running = False
         self.waiting = None      # variable names INPUT is still waiting for
         self._reset([], {})
@@ -341,6 +342,7 @@ class Interpreter:
             self._input(text)
             return
         text = text.strip()
+        self.error_line = None
         if self.auto and (not text or text.isdigit()):
             self.auto = None             # nothing after the number: finished
             return
@@ -383,6 +385,7 @@ class Interpreter:
             self._reset(code, {})
             self.running = True
         except BasicError as e:
+            self._note_line(str(e))
             self.host.out("?%s\n" % e)
         except MemoryError:
             self.code = []
@@ -503,6 +506,19 @@ class Interpreter:
             for n in sorted(self.program):
                 if lo <= n <= hi:
                     self.host.out("%d %s\n" % (n, self.program[n]))
+        elif cmd == "FIND":                # FIND "TEXT": the lines with it in
+            kind, text = line.take()
+            if kind != "str" or not text:
+                raise BasicError('FIND "TEXT"')
+            self._end_of(line)
+            text = text.upper()
+            found = 0
+            for n in sorted(self.program):
+                if text in self.program[n].upper():
+                    self.host.out("%d %s\n" % (n, self.program[n]))
+                    found += 1
+            if not found:
+                self.host.out("NOT FOUND\n")
         elif cmd == "EDIT":
             n = self._int(line)
             self._end_of(line)
@@ -542,7 +558,7 @@ class Interpreter:
         elif cmd == "HELP":
             self.host.out("RUN LIST NEW DIR\n"
                           "SAVE LOAD DELETE\n"
-                          "AUTO AUTORUN\nEDIT RENUM\n"
+                          "AUTO AUTORUN\nEDIT RENUM FIND\n"
                           "SETTINGS\n"
                           "ESC STOPS A PROGRAM\n")
 
@@ -706,7 +722,14 @@ class Interpreter:
         if was:
             self.host.finish()
         if message:
+            self._note_line(message)
             self.host.out(message + "\n")
+
+    def _note_line(self, message):
+        """Remember n from a message ending IN n, so ENTER can bring it up."""
+        head, sep, n = message.rpartition(" IN ")
+        if sep and n.isdigit() and int(n) in self.program:
+            self.error_line = int(n)
 
     def brk(self):
         n = self.code[self.pc][0] if self.pc < len(self.code) else None
