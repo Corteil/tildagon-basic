@@ -207,7 +207,7 @@ TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL",
 STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE",
-              "DEF", "PROC", "ENDPROC", "REPEAT", "UNTIL", "WHILE", "WEND", "ON")
+              "DEF", "PROC", "ENDPROC", "REPEAT", "UNTIL", "WHILE", "WEND", "ON", "EXIT")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
             "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM", "FIND")
 PRINT_ONLY = ("TAB", "SPC")
@@ -582,7 +582,8 @@ class Interpreter:
                           "AUTO AUTORUN\nEDIT RENUM FIND\n"
                           "SETTINGS\n"
                           "LOOPS: FOR REPEAT WHILE\n"
-                          "ESC STOPS A PROGRAM\n")
+                          "ESC STOPS A PROGRAM\n"
+                          "EXIT LEAVES THE APP\n")
 
     def _filename(self, text, places=True):
         """NAME, or SD:NAME / FLASH:NAME for that place, to a path."""
@@ -931,6 +932,10 @@ class Interpreter:
             self.pc = self.proc_end[self.pc - 1]
         elif word in ("END", "STOP"):
             self.stop()
+        elif word == "EXIT":                     # leave the app, as badge F does
+            self._end_of(line)
+            self.stop()
+            self.host.exit()
         elif word == "INPUT":
             prompt = ""
             if line.peek()[0] == "str":

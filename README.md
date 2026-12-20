@@ -25,7 +25,7 @@ For the example programs, see [Examples](#examples).
 | TRIANGLE / CROSS | Page up / page down, half a screen |
 | LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
 | ESC | Stop a program |
-| Badge F | Stop a program; press again to leave |
+| Badge F | Stop a program; press again to leave (or type `EXIT`) |
 | Badge A / D, or joystick up / down | Scroll the screen |
 
 While scrolled back, the bottom row of the window is highlighted; ENTER on a
@@ -84,7 +84,9 @@ Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
 `GOSUB`, `RETURN`, `DEF PROC name` .. `ENDPROC`, `PROC name`,
 `FOR .. TO .. STEP`, `NEXT`, `REPEAT` .. `UNTIL test`, `WHILE test` .. `WEND`,
 `ON n GOTO a, b, ..` (or `GOSUB`), `TIME = n`, `DIM`, `DATA`, `READ`,
-`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`.
+`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`, `EXIT`.
+`EXIT` leaves the app, at the prompt or from a program (say at the end of an
+`AUTORUN` program), as badge F does.
 `REPEAT` loops run at least once; `WHILE` loops may not run at all. `ON n`
 goes to the nth line in the list, and carries on if n is out of range.
 `TIME` counts hundredths of a second, and `TIME = 0` sets it. In `PRINT`, `TAB(n)` moves to

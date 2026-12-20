@@ -23,6 +23,7 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 | See the program | `LIST` |
 | Repeat your last command | UP |
 | Stop a program | ESC, or badge button F |
+| Leave the app | `EXIT`, or badge button F at the prompt |
 | Scroll the screen | TRIANGLE and CROSS (half a screen), or badge buttons A and D. Then UP and DOWN go a line at a time |
 | Change a line you can see | `LIST`, scroll until the line is highlighted, press ENTER |
 | Fix the line an error stopped in | Press ENTER straight after the error message |
@@ -381,6 +382,7 @@ Type these at the prompt, not inside a program.
 | `ON n GOTO a, b, c` | Jumps to the nth line in the list (1 is a). Out of range: carries on |
 | `ON n GOSUB a, b, c` | The same, as a `GOSUB` |
 | `TIME = n` | Sets the clock (in hundredths of a second) |
+| `EXIT` | Leaves the app, back to the badge menu. Works in a program too |
 | `DIM a(n[,m])` | Makes an array, with elements from 0 to n |
 | `DATA items` | Holds text and numbers for `READ` |
 | `READ v[, v]` | Takes the next `DATA` items |

@@ -69,6 +69,9 @@ class Badge:
     def settings(self):
         self.app.open_settings()
 
+    def exit(self):
+        self.app.leaving = True
+
     def out(self, text):
         self.term.write(text)
         self.dirty = True

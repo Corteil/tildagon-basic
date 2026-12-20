@@ -769,6 +769,27 @@ def test_time():
     assert out(a).startswith("?"), out(a)            # not a variable
 
 
+def test_exit():
+    a = new()
+    type_line(a, "EXIT")                             # at the prompt
+    finish(a)
+    assert a.leaving
+    del events[:]
+    a.update(10)
+    assert events[-1] == "minimise" and not a.leaving
+    a = new()                                        # in a program, after its output
+    a.basic.enter('10 PRINT "BYE"')
+    a.basic.enter("20 EXIT")
+    a.basic.enter('30 PRINT "NO"')
+    a.basic.enter("RUN")
+    a.update(10)
+    assert a.leaving and not a.basic.running and "NO" not in out(a)
+    a = new()
+    a.basic.enter("EXIT 1")
+    finish(a)
+    assert not a.leaving and "SYNTAX" in out(a)
+
+
 def test_find():
     a = new()
     for row in ('10 PRINT "A TORCH"', "20 T=1", '30 PRINT "torch here"', "40 END"):
