@@ -82,8 +82,12 @@ program: ENTER (or badge C) runs it, ESC (or badge F) goes to the prompt.
 
 Statements: `PRINT`, `LET` (optional), `INPUT`, `IF .. THEN .. ELSE`, `GOTO`,
 `GOSUB`, `RETURN`, `DEF PROC name` .. `ENDPROC`, `PROC name`,
-`FOR .. TO .. STEP`, `NEXT`, `DIM`, `DATA`, `READ`, `RESTORE [line]`,
-`WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`. In `PRINT`, `TAB(n)` moves to
+`FOR .. TO .. STEP`, `NEXT`, `REPEAT` .. `UNTIL test`, `WHILE test` .. `WEND`,
+`ON n GOTO a, b, ..` (or `GOSUB`), `TIME = n`, `DIM`, `DATA`, `READ`,
+`RESTORE [line]`, `WAIT ms`, `PAUSE ms`, `REM`, `END`, `STOP`.
+`REPEAT` loops run at least once; `WHILE` loops may not run at all. `ON n`
+goes to the nth line in the list, and carries on if n is out of range.
+`TIME` counts hundredths of a second, and `TIME = 0` sets it. In `PRINT`, `TAB(n)` moves to
 column n (0 is the left edge) and `SPC(n)` prints n spaces.
 Separate statements with `:`. `GOTO` and `GOSUB` take an expression
 (`GOTO 100 + R * 10`).

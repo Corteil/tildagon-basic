@@ -207,7 +207,7 @@ TEXT_FUNCTIONS = ("LEN", "LEFT$", "MID$", "RIGHT$", "STR$", "VAL",
 STATEMENTS = ("PRINT", "LET", "INPUT", "IF", "GOTO", "GOSUB", "RETURN", "REM",
               "END", "STOP", "FOR", "NEXT", "PAUSE", "BEEP", "TONE", "NOTE",
               "BUZZ", "WAIT", "ELSE", "DIM", "DATA", "READ", "RESTORE",
-              "DEF", "PROC", "ENDPROC")
+              "DEF", "PROC", "ENDPROC", "REPEAT", "UNTIL", "WHILE", "WEND", "ON")
 COMMANDS = ("RUN", "LIST", "NEW", "SAVE", "LOAD", "DIR", "HELP",
             "AUTO", "AUTORUN", "SETTINGS", "DELETE", "EDIT", "RENUM", "FIND")
 PRINT_ONLY = ("TAB", "SPC")
@@ -215,7 +215,9 @@ LINE_REFS = ("GOTO", "GOSUB", "THEN", "ELSE", "RESTORE")    # words RENUM follow
 MAX_DEPTH = 50                   # GOSUBs and PROCs waiting to return
 RESERVED = set(STATEMENTS + COMMANDS + MATHS + tuple(HOST_STATEMENTS)
                + tuple(HOST_FUNCTIONS) + TEXT_FUNCTIONS + PRINT_ONLY
-               + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE"))
+               + ("THEN", "TO", "STEP", "AND", "OR", "NOT", "MOD", "PI", "TRUE", "FALSE",
+                  "TIME"))
+MAX_LOOPS = 20                   # REPEATs and WHILEs open at once
 
 
 def renumber_refs(text, new):
@@ -247,10 +249,27 @@ def renumber_refs(text, new):
                 j = i
                 while j < n and text[j] in DIGITS:
                     j += 1
-                if j > i:
+                while j > i:
                     old = int(text[i:j])
                     out.append(str(new.get(old, old)))
                     i = j
+                    if word not in ("GOTO", "GOSUB"):
+                        break
+                    k = i                        # ON n GOTO a, b, c: the rest too
+                    while k < n and text[k] == " ":
+                        k += 1
+                    if k >= n or text[k] != ",":
+                        break
+                    k += 1
+                    while k < n and text[k] == " ":
+                        k += 1
+                    j = k
+                    while j < n and text[j] in DIGITS:
+                        j += 1
+                    if j == k:
+                        break
+                    out.append(text[i:k])
+                    i = k
         else:
             out.append(c)
             i += 1
@@ -319,6 +338,7 @@ class Interpreter:
         self.error_line = None   # the line the last error (or BREAK) was in
         self.running = False
         self.waiting = None      # variable names INPUT is still waiting for
+        self.clock = host.ticks_after(0)   # TIME counts from here; TIME = n moves it
         self._reset([], {})
 
     def _reset(self, code, index):
@@ -329,6 +349,7 @@ class Interpreter:
         self.procs = {}          # PROC name -> position of its first statement
         self.proc_end = {}       # position of a DEF PROC -> just after its ENDPROC
         self.fors = []           # [name, limit, step, position after FOR]
+        self.loops = []          # ("R", after REPEAT) or ("W", the WHILE)
         self.wake = None
         self.data = []           # every DATA item, in line order
         self.data_at = []        # [(line number, first item)] for RESTORE n
@@ -560,6 +581,7 @@ class Interpreter:
                           "SAVE LOAD DELETE\n"
                           "AUTO AUTORUN\nEDIT RENUM FIND\n"
                           "SETTINGS\n"
+                          "LOOPS: FOR REPEAT WHILE\n"
                           "ESC STOPS A PROGRAM\n")
 
     def _filename(self, text, places=True):
@@ -921,6 +943,51 @@ class Interpreter:
             self._end_of(line)
             self.host.out(prompt + "? ")
             self.waiting = names
+        elif word == "REPEAT":
+            self._end_of(line)
+            self._open_loop(("R", self.pc))
+        elif word == "UNTIL":
+            cond = self._expr(line)
+            self._end_of(line)
+            if not self.loops or self.loops[-1][0] != "R":
+                raise BasicError("UNTIL WITHOUT REPEAT")
+            if num(cond):
+                self.loops.pop()
+            else:
+                self.pc = self.loops[-1][1]
+        elif word == "WHILE":
+            cond = self._expr(line)
+            self._end_of(line)
+            if num(cond):
+                self._open_loop(("W", self.pc - 1))
+            else:
+                self.loops = [l for l in self.loops if l != ("W", self.pc - 1)]
+                self._skip_while()
+        elif word == "WEND":
+            self._end_of(line)
+            if not self.loops or self.loops[-1][0] != "W":
+                raise BasicError("WEND WITHOUT WHILE")
+            self.pc = self.loops.pop()[1]       # back to the WHILE to test again
+        elif word == "ON":
+            n = self._int(line)
+            kind, go = line.take()
+            if go not in ("GOTO", "GOSUB"):
+                raise BasicError("ON n GOTO OR GOSUB")
+            targets = [self._int(line)]
+            while line.accept(","):
+                targets.append(self._int(line))
+            self._end_of(line)
+            if 1 <= n <= len(targets):          # out of range: carry on
+                if go == "GOSUB":
+                    if len(self.gosubs) >= MAX_DEPTH:
+                        raise BasicError("GOSUB TOO DEEP")
+                    self.gosubs.append(("G", self.pc))
+                self._jump(targets[n - 1])
+        elif word == "TIME":
+            line.expect("=")
+            cs = num(self._expr(line))
+            self._end_of(line)
+            self.clock = self.host.ticks_after(-int(cs * 10))
         elif word == "FOR":
             self._for(line)
         elif word == "NEXT":
@@ -1075,6 +1142,27 @@ class Interpreter:
             raise BasicError("FOR TOO DEEP")
         self.fors.append([name, limit, step, self.pc])
 
+    def _open_loop(self, entry):
+        """A REPEAT or WHILE starting: one entry each, however it was reached."""
+        self.loops = [l for l in self.loops if l != entry]
+        if len(self.loops) >= MAX_LOOPS:
+            raise BasicError("LOOPS TOO DEEP")
+        self.loops.append(entry)
+
+    def _skip_while(self):
+        """Past the WEND that matches the WHILE just run."""
+        depth = 0
+        while self.pc < len(self.code):
+            tokens = self.code[self.pc][1]
+            self.pc += 1
+            if tokens[0] == ("id", "WHILE"):
+                depth += 1
+            elif tokens[0] == ("id", "WEND"):
+                if depth == 0:
+                    return
+                depth -= 1
+        raise BasicError("WHILE WITHOUT WEND")
+
     def _skip_loop(self, name):
         depth = 0
         while self.pc < len(self.code):
@@ -1216,6 +1304,8 @@ class Interpreter:
             return 1 if v == "TRUE" else 0
         if v == "PI":
             return math.pi
+        if v == "TIME":                          # hundredths of a second
+            return -self.host.ticks_left(self.clock) // 10
         if v in TEXT_FUNCTIONS:
             return self._text(v, line)
         if v in MATHS:
