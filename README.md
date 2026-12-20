@@ -211,6 +211,8 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
 | `STAR` | `CIRCLE`, `LINE` and a `GOSUB` |
 | `TILT` | `TILTX`/`TILTY` and `BUZZ`: roll a ball (ESC stops) |
 | `TUNE` | `NOTE` and the ring: Twinkle Twinkle Little Star |
+| `REACTION` | `TIME`, `REPEAT .. UNTIL`, `WHILE .. WEND`: a reaction-time game |
+| `MENU` | `ON n GOSUB` and `WHILE .. WEND`: pick lights, a tune or a star |
 | `ADVENTURE` | `DATA`, `READ`, `UPPER$`, `INSTR`: *Lights Out*, a tiny text adventure (type HELP) |
 
 ## Tests

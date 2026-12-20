@@ -9,7 +9,8 @@ import test_basic as tb                                  # noqa: E402  (fake bad
 EXAMPLES = os.path.join(tb.ROOT, "examples")
 INPUTS = {"HELLO": ["BRIAN"], "GUESS": [str(n) for n in range(1, 101)],
           "ADVENTURE": ["help", "w", "get torch", "s", "w", "look", "take the fuse", "e", "s",
-                        "w", "s", "get key", "i", "n", "go west", "use fuse"]}
+                        "w", "s", "get key", "i", "n", "go west", "use fuse"],
+          "REACTION": ["Y", "N"], "MENU": ["1", "2", "3", "4", "0"]}
 
 
 def run_example(name, frames=6000):
@@ -48,6 +49,10 @@ def test_all():
     assert "PITCH DARK" not in text and "SHED IS LOCKED" in text and text.endswith("WON IN 16 MOVES")
     assert not a.basic.running and a.badge.ring
     assert "DONE" in run_example("TUNE")[1]
+    text = run_example("REACTION")[1]               # no keys pressed in the test
+    assert text.count("TOO SLOW!") == 2 and "BEST" not in text, text
+    text = run_example("MENU")[1]
+    assert text.endswith("PICK? BYE!"), text        # after STAR clears the screen
     assert len(run_example("SPIRAL")[0].badge.shapes) == 120
     assert run_example("RAINBOW")[0].basic.running          # still going
     a = run_example("FLOWER")[0]
