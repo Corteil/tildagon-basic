@@ -79,6 +79,27 @@ A procedure is a subroutine with a name, so you don't have to remember line numb
 
 `PROC STARS` runs the lines from `DEF PROC STARS` to `ENDPROC`, then carries on after the `PROC`. If the program runs into a `DEF PROC` by itself, it goes round it.
 
+## Other loops, and timing
+
+`REPEAT` ... `UNTIL` goes round until the test comes true. `WHILE` ... `WEND` tests first, so it can run no times at all:
+
+    10 N = 1
+    20 REPEAT : PRINT N; " "; : N = N * 2 : UNTIL N > 100
+    30 WHILE N > 1 : N = N / 2 : WEND
+
+`ON` picks a line by number, which suits menus:
+
+    10 INPUT "1, 2 OR 3"; C
+    20 ON C GOSUB 100, 200, 300
+    30 GOTO 10
+
+`TIME` counts in hundredths of a second, so a reaction game can be:
+
+    10 PRINT "WAIT..." : WAIT 1000 + RND(3000)
+    20 PRINT "NOW!" : TIME = 0
+    30 IF INKEY$ = "" THEN 30
+    40 PRINT TIME / 100; " SECONDS"
+
 ## Lining things up
 
 The screen is monospaced, so columns line up. In `PRINT`, `TAB(n)` moves to column n (0 is the left edge) and `SPC(n)` prints n spaces:
@@ -355,6 +376,11 @@ Type these at the prompt, not inside a program.
 | `TAB(n)`, `SPC(n)` | In `PRINT`: move to column n, or print n spaces |
 | `FOR v = a TO b [STEP s]` | Starts a counting loop |
 | `NEXT [v]` | Goes round the loop again |
+| `REPEAT` ... `UNTIL test` | Runs the lines between until the test is true; always at least once |
+| `WHILE test` ... `WEND` | Runs the lines between while the test is true; not at all if it starts false |
+| `ON n GOTO a, b, c` | Jumps to the nth line in the list (1 is a). Out of range: carries on |
+| `ON n GOSUB a, b, c` | The same, as a `GOSUB` |
+| `TIME = n` | Sets the clock (in hundredths of a second) |
 | `DIM a(n[,m])` | Makes an array, with elements from 0 to n |
 | `DATA items` | Holds text and numbers for `READ` |
 | `READ v[, v]` | Takes the next `DATA` items |
@@ -428,6 +454,7 @@ Type these at the prompt, not inside a program.
 | `SQR(x)` | Square root |
 | `SIN(x)`, `COS(x)`, `ATN(x)` | Sine, cosine, arctangent, in radians |
 | `PI` | 3.14159... |
+| `TIME` | Hundredths of a second since the app started, or since `TIME = n` |
 | `RND(n)` | A random whole number from 1 to n |
 | `RND()` | A random number from 0 up to 1 |
 

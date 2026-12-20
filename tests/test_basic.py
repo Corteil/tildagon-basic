@@ -706,6 +706,69 @@ def test_scroll_program_ends():
     assert a.typed == "10 REM LINE 10"
 
 
+def test_repeat_while():
+    assert out(prog(["10 I=0", "20 REPEAT", "30 I=I+1 : PRINT I;",
+                     "40 UNTIL I=3"])) == "123"
+    assert out(prog(["10 REPEAT : PRINT \"A\"; : UNTIL TRUE"])) == "A"   # runs once
+    assert out(prog(["10 I=0", "20 WHILE I<3", "30 PRINT I;", "40 I=I+1",
+                     "50 WEND", "60 PRINT \"E\""])) == "012E"
+    assert out(prog(["10 WHILE FALSE", "20 PRINT \"NO\"", "30 WHILE 1",
+                     "40 WEND", "50 WEND", "60 PRINT \"E\""])) == "E"    # skips nested
+    assert out(prog(["10 I=0 : WHILE I<2 : J=0 : REPEAT : PRINT I;J; : J=J+1",
+                     "20 UNTIL J=2 : I=I+1 : WEND"])) == "00011011"
+    # GOTO back to the top of a loop many times: no stack build-up
+    assert out(prog(["10 N=0", "20 REPEAT", "30 N=N+1", "40 IF N<50 THEN 20",
+                     "50 UNTIL TRUE : PRINT N"])) == "50"
+    assert out(prog(["10 UNTIL 1"])) == "?UNTIL WITHOUT REPEAT IN 10"
+    assert out(prog(["10 WEND"])) == "?WEND WITHOUT WHILE IN 10"
+    assert out(prog(["10 WHILE 0", "20 PRINT 1"])) == "?WHILE WITHOUT WEND IN 10"
+    assert out(prog(["10 REPEAT : GOSUB 20", "20 REPEAT : GOTO 10"])).startswith("?")
+
+
+def test_on_goto():
+    assert out(prog(["10 FOR I=0 TO 4", "20 ON I GOTO 100, 200,300", "30 PRINT \"-\";",
+                     "40 NEXT : END", "100 PRINT \"A\"; : GOTO 40",
+                     "200 PRINT \"B\"; : GOTO 40", "300 PRINT \"C\"; : GOTO 40"])) \
+        == "-ABC-"                                   # 0 and 4: carry on
+    assert out(prog(["10 ON 2 GOSUB 100,200", "20 PRINT \"E\" : END",
+                     "100 PRINT \"A\" : RETURN", "200 PRINT \"B\"; : RETURN"])) == "BE"
+    assert out(prog(["10 ON 1 PRINT 1"])).startswith("?ON n GOTO OR GOSUB")
+    assert out(prog(["10 ON 1 GOTO 99"])) == "?NO LINE 99 IN 10"
+    a = new()                                        # RENUM changes every number
+    for row in ("1 ON X GOTO 5, 7,9", "5 END", "7 END", "9 ON X GOSUB 5 , 7"):
+        a.basic.enter(row)
+    a.basic.renum()
+    assert a.basic.program[10] == "ON X GOTO 20, 30,40", a.basic.program
+    assert a.basic.program[40] == "ON X GOSUB 20 , 30"
+
+
+def test_time():
+    a = new()
+    t0 = now[0]
+    a.basic.enter("TIME = 0")
+    now[0] += 1234
+    a.term.clear()
+    a.basic.enter("PRINT TIME")
+    finish(a)
+    assert out(a) == "123", out(a)                   # hundredths
+    a.term.clear()
+    a.basic.enter("TIME = 500 : PRINT TIME")
+    finish(a)
+    assert out(a) == "500"
+    a = prog(["10 T=TIME : WAIT 300 : PRINT TIME-T >= 30"])
+    assert out(a) == "1"
+    a = new()
+    a.basic.enter("10 TIME = 1")
+    a.basic.enter("20 PRINT TIME")
+    a.basic.enter("RUN")
+    finish(a)
+    assert out(a).endswith("1")
+    a.term.clear()
+    a.basic.enter("TIME = 1 : TIME = 2 : LET TIME = 3")
+    finish(a)
+    assert out(a).startswith("?"), out(a)            # not a variable
+
+
 def test_find():
     a = new()
     for row in ('10 PRINT "A TORCH"', "20 T=1", '30 PRINT "torch here"', "40 END"):
