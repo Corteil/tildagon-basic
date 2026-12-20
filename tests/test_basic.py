@@ -1029,6 +1029,76 @@ class DrawLog(Ctx):
         return self
 
 
+def test_data_files():
+    a = run("""
+10 F = OPENOUT "SCORES"
+20 PRINT #F, "ANN", 120
+30 PRINT #F, "BOB, JR"; 95.5
+40 CLOSE #F
+50 F = OPENIN "SCORES"
+60 REPEAT
+70 INPUT #F, N$, S
+80 PRINT N$; "="; S
+90 UNTIL EOF#F
+100 CLOSE #F
+""")
+    assert "ANN=120" in out(a) and "BOB, JR=95.5" in out(a), out(a)
+    assert os.path.exists(a.basic.dir + "/SCORES.txt")
+    a.basic.enter("DIR")
+    assert out(a).rstrip().endswith("#SCORES"), out(a)
+
+
+def test_data_append_and_eof():
+    a = new()
+    run("""
+10 F = OPENUP "LOG"
+20 PRINT #F, TIME > -1
+30 CLOSE
+""", a)
+    a.basic.enter("RUN")
+    finish(a)
+    a.basic.enter("NEW")
+    run("""
+10 F = OPENIN "LOG"
+20 N = 0
+30 WHILE NOT EOF(F)
+40 INPUT #F, X
+50 N = N + X
+60 WEND
+70 PRINT "LINES"; N
+""", a)
+    assert out(a).rstrip().endswith("LINES2"), out(a)
+
+
+def test_data_file_errors():
+    a = run('10 F = OPENIN "NOPE"\n20 PRINT F')
+    assert out(a).rstrip().endswith("0"), out(a)          # 0 = not there
+    a = run('10 F = OPENIN "NOPE"\n20 INPUT #F, A')
+    assert "?FILE NOT OPEN IN 20" in out(a), out(a)
+    a = run('10 F = OPENOUT "X"\n20 INPUT #F, A')
+    assert "?FILE IS FOR WRITING IN 20" in out(a), out(a)
+    a = run('10 F = OPENOUT "X"\n20 PRINT #F, "WORD"\n30 CLOSE #F\n40 F = OPENIN "X"\n50 INPUT #F, A')
+    assert "?NOT A NUMBER IN FILE IN 50" in out(a), out(a)
+    a = run('10 F = OPENOUT "X"\n20 CLOSE #F\n30 F = OPENIN "X"\n40 INPUT #F, A$')
+    assert "?END OF FILE IN 40" in out(a), out(a)
+    a = run('10 F = OPENOUT "../X"')
+    assert "?BAD NAME IN 10" in out(a), out(a)
+    a = run('10 FOR I = 1 TO 5\n20 F = OPENOUT("F" + STR$(I))\n30 NEXT')
+    assert "?TOO MANY FILES IN 20" in out(a), out(a)
+
+
+def test_data_closed_by_stop():
+    a = run('10 F = OPENOUT "KEPT"\n20 PRINT #F, 42\n30 STOP')
+    assert not a.basic.files
+    with open(a.basic.dir + "/KEPT.txt") as f:
+        assert f.read() == "42\n"
+    a.basic.enter("DELETE #KEPT")
+    assert out(a).rstrip().endswith("DELETED")
+    assert not os.path.exists(a.basic.dir + "/KEPT.txt")
+    a.basic.enter("DELETE #KEPT")
+    assert out(a).rstrip().endswith("?NOT FOUND")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
