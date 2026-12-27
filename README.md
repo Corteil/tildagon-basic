@@ -57,6 +57,10 @@ otherwise. Both are outside the app folder, so updates keep
 them. SETTINGS > FILES can fix them to one place instead. To reach the other
 place, put it before the name: `LOAD FLASH:GAME`, `SAVE SD:GAME`,
 `DELETE FLASH:OLD`.
+With more than one SD card in, TildaBASIC asks which to use the first time it
+needs one, then carries on with what you typed. It remembers the card by its
+name, in any port, and a card without a name by its place. Change it with
+SETTINGS > FILES > CARD.
 Names are up to 24 letters, digits, `_` or `-` (they are stored in capitals).
 `AUTORUN MYGAME` offers to run it each time you open the app. It remembers where
 the program is (or say `AUTORUN SD:MYGAME` / `AUTORUN FLASH:MYGAME`), and the
@@ -204,6 +208,7 @@ Whatever was on the screen comes back when you leave.
 | FONT | CURSOR | LINE or BLOCK; it flashes, and stays on while you type |
 | SOUND | VOLUME, PORT, PINS | as `VOLUME`, `SOUNDPORT`, `SOUNDPINS`; TEST beeps |
 | FILES | SAVE TO | AUTO (SD card if one is in, else flash), FLASH (`/basic`) or SD CARD (`/sdcard/basic`) |
+| FILES | CARD | which SD card, when more than one is in; the one in use says IN USE |
 | TURTLE | SPEED | 0 to 10, the speed each program starts with |
 
 The badge has one typeface built in, so FONT sets size and colour. A port with

@@ -9,9 +9,14 @@ from system.eventbus import eventbus
 from system.scheduler.events import RequestForegroundPopEvent, RequestForegroundPushEvent
 
 from .badge import Badge
+from . import basic as language
 from .basic import SD_DIR, BasicError, Interpreter, sd_mounted
 from .terminal import Terminal
 from . import setup_menu
+try:
+    from . import sdcards
+except ImportError:                   # off the badge
+    sdcards = None
 
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
@@ -74,6 +79,8 @@ class BasicApp(app.App):
         self.idle = 0
         self.setup = None            # the SETTINGS menu while it is open
         self.saved = None            # the screen it covers
+        self.again = None            # what to do again once a card is chosen
+        language.choice = sdcards.Choice("basic_card") if sdcards else None
         self.font = setup_menu.size("MEDIUM")
         self.ink = setup_menu.colour("GREEN")
         self.prefs = setup_menu.Prefs()
@@ -85,6 +92,7 @@ class BasicApp(app.App):
             except BasicError as e:
                 print("basic: setting", name, e)
         added = self._add_examples()
+        language.wanted[0] = False       # not at the start: when something is saved or loaded
         self.menu = self.basic.autorun_name()    # start screen choice
         self.menu_saved = None                   # the screen under a re-offer
         self.term.write("TILDABASIC\n")
@@ -143,12 +151,37 @@ class BasicApp(app.App):
         if name == "ENTER" or (not keyboard and BUTTON_TYPES["CONFIRM"] in button):
             program, self.menu, self.menu_saved = self.menu, None, None
             self.term.clear()
-            self.basic.start_autorun(program)
+            self._autorun(program)
         elif name == "ESCAPE" or (not keyboard and BUTTON_TYPES["CANCEL"] in button):
             self._leave_menu()
         elif name and (len(name) == 1):
             self._leave_menu()                   # just start typing
             self._type(name)
+
+    def _autorun(self, program):
+        self._look_at_cards()
+        self.again = lambda: self._autorun(program)
+        self.basic.start_autorun(program)
+
+    def _look_at_cards(self):
+        """Another card may be in the same place now: read their names again."""
+        if language.choice and len(language.choice.look()[0]) > 1:
+            language.choice.look(True)
+        language.wanted[0] = False
+
+    def _enter(self, text):
+        self._look_at_cards()
+        word = text.split()[0].upper() if text.split() else ""
+        files = self.basic.waiting is None and word in ("SAVE", "LOAD", "DELETE", "DIR", "AUTORUN")
+        self.again = (lambda: self._enter(text)) if files else None
+        self.basic.enter(text)
+        self._set_typed(self.basic.prefill())
+
+    def _ask_card(self):
+        """Several cards are in and none is chosen: ask, then do it again."""
+        language.wanted[0] = False
+        if len(language.choice.look()[0]) > 1:
+            self.open_settings(card_only=True)
 
     def _add_examples(self):
         """First start: copy STARTERS from the app's examples/ into the programs
@@ -199,11 +232,11 @@ class BasicApp(app.App):
 
     # ---- the SETTINGS menu -----------------------------------------------
 
-    def open_settings(self):
+    def open_settings(self, card_only=False):
         b = self.badge
         self.saved = (self.term.lines[:], self.term.scroll, self.term.cols, self.typed,
                       b.shapes[:], b.pen, (b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden))
-        self.setup = setup_menu.Menu(self.prefs, self._apply)
+        self.setup = setup_menu.Menu(self.prefs, self._apply, language.choice, card_only)
         b.dirty = True
 
     def close_settings(self):
@@ -229,7 +262,10 @@ class BasicApp(app.App):
         if action in ("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK"):
             self.setup.key(action)
             if self.setup.done:
+                again = self.again if self.setup.card_only and self.setup.chosen else None
                 self.close_settings()
+                if again:
+                    again()
 
     def _apply(self, name, value):
         """Put one setting into effect; BasicError says why it can't be."""
@@ -291,8 +327,7 @@ class BasicApp(app.App):
             self.term.write((text if basic.waiting else "> " + text) + "\n")
             if basic.waiting is None and text:
                 self.last = text
-            basic.enter(text)
-            self._set_typed(basic.prefill())
+            self._enter(text)
         elif name == "BACKSPACE":
             if self.pos:
                 self.typed = self.typed[:self.pos - 1] + self.typed[self.pos:]
@@ -435,6 +470,8 @@ class BasicApp(app.App):
                 break
             if time.ticks_diff(time.ticks_ms(), start) >= RUN_MS:
                 break
+        if language.wanted[0] and not basic.running and not self.setup:
+            self._ask_card()
         self.badge.sound.pump()
         self.idle += delta
         dirty, self.badge.dirty = self.badge.dirty, False
@@ -543,30 +580,43 @@ class BasicApp(app.App):
         ctx.text_baseline = ctx.MIDDLE
         ctx.text_align = ctx.CENTER
         ctx.font_size = 18
-        ctx.rgb(*ink).move_to(0, -80).text(menu.page)
+        ctx.rgb(*ink).move_to(0, -80).text("WHICH CARD?" if menu.page == "CARD" else menu.page)
         ctx.font_size = 16
         y = -50
-        for label, value, selected in menu.rows():
+        rows = menu.rows()
+        top = max(0, min(menu.at - 2, len(rows) - 5))      # five fit
+        for label, value, selected in rows[top:top + 5]:
             if selected:
                 ctx.rgb(*ink).rectangle(-95, y - 11, 190, 22).fill()
                 ctx.rgb(0, 0, 0)
             else:
                 ctx.rgb(*ink)
+            room = 176 if value != "IN USE" else 116
+            wide = ctx.text_width(label)
+            if menu.page == "CARD" and wide > room:         # a long name: smaller
+                ctx.font_size = 16 * room / wide
             ctx.text_align = ctx.LEFT
             ctx.move_to(-88, y).text(label)
+            ctx.font_size = 16
             if value is not None:
                 ctx.text_align = ctx.RIGHT
-                ctx.move_to(88, y).text(("< %s >" if selected else "%s") % value)
+                while len(value) > 8 and ctx.text_width(label + "  " + value) > 176:
+                    value = value[:-3] + ".."
+                ctx.move_to(88, y).text(value)
             y += 24
         ctx.text_align = ctx.CENTER
         if menu.page == "FONT":
             ctx.font_size = self.font[1]
             ctx.rgb(*ink).move_to(0, y + 10).text("READY 10 PRINT")
-        if menu.message:
+        if menu.footer():
             ctx.font_size = 14
-            ctx.rgb(1.0, 0.4, 0.3).move_to(0, 74).text(menu.message)
+            wide = ctx.text_width(menu.footer())
+            if wide > 170:
+                ctx.font_size = 14 * 170 / wide
+            ctx.rgb(*((1.0, 0.4, 0.3) if menu.message else ink)).move_to(0, 74).text(menu.footer())
         ctx.font_size = 12
-        ctx.rgb(0.5, 0.5, 0.5).move_to(0, 92).text("< > CHANGE  ESC BACK")
+        ctx.rgb(0.5, 0.5, 0.5).move_to(0, 92).text(
+            "ENTER CHOOSE  ESC BACK" if menu.page == "CARD" else "< > CHANGE  ESC BACK")
 
 
 __app_export__ = BasicApp

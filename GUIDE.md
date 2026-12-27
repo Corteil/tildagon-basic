@@ -284,6 +284,10 @@ about 20 seconds after the badge starts. `SETTINGS` can fix programs to the
 badge or the card; with SD CARD chosen and no card in, `SAVE`, `LOAD`, `DIR`
 and `DELETE` say `?NO SD CARD`.
 
+With two or more SD cards in, you are asked which one to use the first time a
+card is needed. Pick it with UP and DOWN and press ENTER, and your command
+carries on. To change it later, use CARD on the FILES page of `SETTINGS`.
+
 `DIR` says which place it is showing. `DIR SD` and `DIR FLASH` list one place,
 and `SD:` or `FLASH:` before a name reaches the other one: `LOAD FLASH:OLDGAME`
 loads a program saved on the badge while a card is in.
@@ -333,6 +337,7 @@ the screen you were on comes back.
 | FONT | CURSOR | A flashing LINE or BLOCK |
 | SOUND | VOLUME, PORT, PINS | The same as `VOLUME`, `SOUNDPORT` and `SOUNDPINS`; TEST beeps |
 | FILES | SAVE TO | AUTO (the SD card if one is in), FLASH or SD CARD |
+| FILES | CARD | Which SD card, when more than one is in |
 | TURTLE | SPEED | The turtle speed each program starts with |
 
 The badge remembers these each time TildaBASIC starts.

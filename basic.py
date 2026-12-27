@@ -11,6 +11,10 @@ class BasicError(Exception):
     pass
 
 
+class WhichCard(BasicError):
+    """Several SD cards are in, and none of them has been chosen."""
+
+
 OPS2 = ("<=", ">=", "<>")
 OPS1 = "+-*/^()=<>,;:#"
 DIGITS = "0123456789"
@@ -25,11 +29,19 @@ SD_DIR = "sd"                # programs on the SD card, wherever it is mounted
 BADGE_DIR = "/basic"         # programs on the badge's flash
 SD_PREFIX = "/sdcard"        # SD hexpansion: /sdcard; dual micro-SD: /sdcard_1, ...
 PLACES = ("SD", "FLASH")     # DIR SD, LOAD FLASH:NAME, ...
+choice = None                # the app's sdcards.Choice: which card, when several are in
+wanted = [False]             # something needed a card to be chosen: the app asks which
 
 
 def sd_root():
-    """Where an SD card is mounted: /sdcard, else /sdcard_1, /sdcard_2, ...;
-    None if there is none. (An empty /sdcard folder on flash does not count.)"""
+    """Where the SD card is mounted: /sdcard, /sdcard_1, ...; None if there is none. With
+    several in, the chosen one. (An empty /sdcard folder on flash does not count.)"""
+    if choice is not None:
+        cards, card = choice.look()
+        if cards and not card:
+            wanted[0] = True
+            raise WhichCard("CHOOSE A CARD")
+        return card.path if card else None
     try:
         import vfs
     except ImportError:
@@ -50,7 +62,12 @@ def sd_root():
 
 
 def sd_mounted():
-    return sd_root() is not None
+    was = wanted[0]
+    try:
+        return sd_root() is not None
+    except WhichCard:
+        wanted[0] = was          # there is a card: which one doesn't matter here
+        return True
 
 
 def place_dir(where):
@@ -566,13 +583,14 @@ class Interpreter:
             self.host.settings()
         elif cmd == "DIR":                 # DIR [SD | FLASH]
             import os
-            where = self.dir
+            where = None
             if not line.done():
                 word = line.take()[1]
                 if word not in PLACES:
                     raise BasicError("DIR SD OR FLASH")
                 where = place_dir(word)
             self._end_of(line)
+            where = where or self.dir
             self._check_path(where + "/")
             self.host.out("SD CARD:\n" if on_sd(where) else "FLASH:\n")
             try:
@@ -608,7 +626,7 @@ class Interpreter:
     def _filename(self, text, places=True, ext="bas"):
         """NAME, or SD:NAME / FLASH:NAME for that place, to a path."""
         name = text.strip().strip('"').upper()
-        folder = self.dir
+        folder = None
         if places and ":" in name:
             where, name = name.split(":", 1)
             if where not in PLACES:
@@ -617,7 +635,7 @@ class Interpreter:
         if not name or len(name) > 24 or not all(
                 is_alpha(c) or c in DIGITS or c in "_-" for c in name):
             raise BasicError("BAD NAME")
-        return "%s/%s.%s" % (folder, name, ext)
+        return "%s/%s.%s" % (folder or self.dir, name, ext)
 
     @property
     def dir(self):

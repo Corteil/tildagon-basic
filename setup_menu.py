@@ -90,30 +90,62 @@ class Prefs:
 
 
 class Menu:
-    def __init__(self, prefs, apply):
+    def __init__(self, prefs, apply, choice=None, card_only=False):
+        """choice: the app's sdcards.Choice. card_only: just ask which card."""
         self.prefs = prefs
         self.apply = apply
+        self.choice = choice
+        self.card_only = card_only
+        self.chosen = False          # a card was picked on the CARD page
         self.page = "SETTINGS"
         self.at = 0
         self.message = ""
         self.done = False
+        if card_only:
+            self._card_page()
+
+    def _cards(self):
+        """(the SD cards, the one in use or None)"""
+        return self.choice.look() if self.choice else ([], None)
+
+    def _card_page(self):
+        cards, card = self._cards()
+        self.page, self.at = "CARD", cards.index(card) if card else 0
 
     def items(self):
+        if self.page == "CARD":
+            return [(c.title.upper(), c) for c in self._cards()[0]] + [("BACK", "<")]
+        if self.page == "FILES" and len(self._cards()[0]) > 1:
+            return PAGES["FILES"][:1] + [("CARD", ">CARD")] + PAGES["FILES"][1:]
         return PAGES[self.page]
+
+    def footer(self):
+        """The line under the list: a message, or on the CARD page the card in use."""
+        if self.message or self.page != "CARD":
+            return self.message
+        card = self._cards()[1]
+        return "IN USE: " + card.title.upper() if card else "NONE CHOSEN YET"
 
     def rows(self):
         """[(label, value or None, selected)] for the current page."""
         out = []
-        for i, (label, what) in enumerate(self.items()):
+        items, card = self.items(), self._cards()[1]
+        self.at = min(self.at, len(items) - 1)       # a card may have been taken out
+        for i, (label, what) in enumerate(items):
             value = None
-            if what in DEFAULTS:
-                value = str(self.prefs[what])
+            if what == ">CARD":
+                value = card.title.upper() if card else "CHOOSE"
+            elif what is card and card:
+                value = "IN USE"
+            elif what in DEFAULTS:
+                value = ("< %s >" if i == self.at else "%s") % self.prefs[what]
             out.append((label, value, i == self.at))
         return out
 
     def key(self, action):
         """UP, DOWN, LEFT, RIGHT, ENTER or BACK."""
         items = self.items()
+        self.at = min(self.at, len(items) - 1)
         label, what = items[self.at]
         self.message = ""
         if action == "UP":
@@ -122,6 +154,11 @@ class Menu:
             self.at = (self.at + 1) % len(items)
         elif action == "BACK":
             self._back()
+        elif self.page == "CARD" and what != "<":
+            if action in ("ENTER", "RIGHT"):
+                self.choice.use(what)
+                self.chosen = True
+                self._back()
         elif what in DEFAULTS:
             if action in ("RIGHT", "ENTER"):
                 self._change(what, 1)
@@ -130,15 +167,21 @@ class Menu:
         elif action in ("ENTER", "RIGHT"):
             if what == "<":
                 self._back()
+            elif what == ">CARD":
+                self._card_page()
             elif what[0] == ">":
                 self.page, self.at = what[1:], 0
             elif what == "!test":
                 self._try("test", None)
 
     def _back(self):
-        if self.page == "SETTINGS":
+        if self.card_only:
+            self.done = True
+        elif self.page == "SETTINGS":
             self.done = True
             self.prefs.save()
+        elif self.page == "CARD":
+            self.page, self.at = "FILES", 1
         else:
             names = [w for _, w in PAGES["SETTINGS"]]
             self.at = names.index(">" + self.page)
