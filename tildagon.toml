@@ -1,0 +1,25 @@
+[app]
+name = "TildaBASIC"
+category = "Apps"
+
+[entry]
+class = "BasicApp"
+
+[metadata]
+author = "Corteil"
+license = "MIT"
+url = "https://github.com/Corteil/tildagon-basic"
+description = "Code like it's the 80s again on your badge, requires the Keebdexpansion"
+version = "0.5.1"
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/neopixels/" }
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/haptic-feedback/" }
+
+[[metadata.capabilities]]
+required = false
+feature = { type = "Capability", identifier = "https://tildagon.badge.emfcamp.org/capabilities/registry/position/" }
