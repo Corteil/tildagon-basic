@@ -1,0 +1,33 @@
+{
+    "name": "TildaBASIC",
+    "folder": "tildagon_basic",
+    "compile": [],
+    "copy": [
+        "LICENSE",
+        "__init__.py",
+        "app.py",
+        "badge.py",
+        "basic.py",
+        "label.py",
+        "metadata.json",
+        "sdcards.py",
+        "setup_menu.py",
+        "sound.py",
+        "terminal.py",
+        "tildagon.toml",
+        "fonts/LICENSE-Cousine.txt",
+        "fonts/cousine.ctxf",
+        "examples/ADVENTURE.bas",
+        "examples/FLOWER.bas",
+        "examples/GUESS.bas",
+        "examples/HELLO.bas",
+        "examples/MENU.bas",
+        "examples/NOTES.bas",
+        "examples/RAINBOW.bas",
+        "examples/REACTION.bas",
+        "examples/SPIRAL.bas",
+        "examples/STAR.bas",
+        "examples/TILT.bas",
+        "examples/TUNE.bas"
+    ]
+}

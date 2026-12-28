@@ -264,8 +264,21 @@ Then `DIR` lists them and `LOAD SPIRAL` + `RUN` runs one.
     python3 tests/test_basic.py
     python3 tests/test_examples.py
     python3 tests/test_settings.py
+    python3 tests/test_cards.py
+    python3 tests/test_menu.py
 
 Runs on a PC with stand-ins for the badge modules.
+
+## Releasing
+
+Set the version in `metadata.json` and `tildagon.toml`, and commit. Then:
+
+    python3 tools/make_release.py 0.5.1             # build into build/ and check
+    python3 tools/make_release.py 0.5.1 --commit    # put it on the release branch, tagged
+    python3 tools/make_release.py 0.5.1 --push
+
+The app store installs what the tag points at: only the files the badge needs, listed in
+`tools/release.json`. Make the GitHub release from that tag.
 
 ## Licence
 
