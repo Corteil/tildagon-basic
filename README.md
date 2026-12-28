@@ -273,12 +273,13 @@ Runs on a PC with stand-ins for the badge modules.
 
 Set the version in `metadata.json` and `tildagon.toml`, and commit. Then:
 
-    python3 tools/make_release.py 0.5.1             # build into build/ and check
-    python3 tools/make_release.py 0.5.1 --commit    # put it on the release branch, tagged
-    python3 tools/make_release.py 0.5.1 --push
+    python3 tools/make_release.py 0.5.2             # build into build/ and check
+    python3 tools/make_release.py 0.5.2 --commit    # put it on the release branch, tagged
+    python3 tools/make_release.py 0.5.2 --push
 
 The app store installs what the tag points at: only the files the badge needs, listed in
-`tools/release.json`. Make the GitHub release from that tag.
+`tools/release.json`, with the Python compiled. That takes the `mpy-cross` of the badge's
+MicroPython, from `MPY_CROSS` or the path. Make the GitHub release from that tag.
 
 ## Licence
 

@@ -1,19 +1,20 @@
 {
     "name": "TildaBASIC",
     "folder": "tildagon_basic",
-    "compile": [],
-    "copy": [
-        "LICENSE",
-        "__init__.py",
+    "compile": [
         "app.py",
         "badge.py",
         "basic.py",
         "label.py",
-        "metadata.json",
         "sdcards.py",
         "setup_menu.py",
         "sound.py",
-        "terminal.py",
+        "terminal.py"
+    ],
+    "copy": [
+        "LICENSE",
+        "__init__.py",
+        "metadata.json",
         "tildagon.toml",
         "fonts/LICENSE-Cousine.txt",
         "fonts/cousine.ctxf",
