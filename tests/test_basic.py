@@ -154,6 +154,7 @@ def type_line(a, text):
         a._down(Ev(Btn(name, "Keyboard")))
         a._up(Ev(Btn(name, "Keyboard")))
     a._down(Ev(Btn("ENTER", "Keyboard", [TYPES["CONFIRM"]])))
+    a._up(Ev(Btn("ENTER", "Keyboard", [TYPES["CONFIRM"]])))
 
 
 def finish(a, limit=10000):

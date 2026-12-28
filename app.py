@@ -21,6 +21,7 @@ except ImportError:                   # off the badge
 RUN_MS = 30          # longest a program runs between frames
 REDRAW_MS = 500      # repaint this often, e.g. after coming back to the app
 MAX_TYPED = 250
+REPEAT_MS = 400      # the same button again this soon, not let go: it is being held
 TEXT_LEFT, TEXT_WIDTH = -80, 160      # the text area: cols cells across it
 SCREEN_HALF = 120                     # px from the centre to the screen's edge
 MONO_FILE, MONO_NAME = "fonts/cousine.ctxf", "Cousine Regular"
@@ -55,6 +56,12 @@ def mono_font(ctx):
 BLINK_MS = 500       # the cursor is on, then off, this long
 NAMED_KEYS = ("ENTER", "BACKSPACE", "UP", "DOWN", "LEFT", "RIGHT")
 PAGE_KEYS = ("TRIANGLE", "CROSS")     # keyboard shape keys: page up, page down
+# other keyboards have F1 to F6 for the shape keys
+SAME = {"F1": "SQUARE", "F2": "TRIANGLE", "F3": "CROSS", "F4": "CIRCLE", "F5": "CLOUD",
+        "F6": "DIAMOND", "PAGEUP": "TRIANGLE", "PAGEDOWN": "CROSS"}
+# the menu's page and line that a shape key goes straight to
+SHORTCUTS = {"SQUARE": ("MENU", "RUN"), "CIRCLE": ("MENU", "LIST"), "CLOUD": ("FILE", "SAVE"),
+             "SHIFT CLOUD": ("FILE", "LOAD")}
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
 # examples copied into the programs folder on first start (the rest stay in examples/)
 STARTERS = ("HELLO", "GUESS", "RAINBOW", "FLOWER", "ADVENTURE")
@@ -74,6 +81,7 @@ class BasicApp(app.App):
         self.blink = 0               # 0 = cursor showing, 1 = hidden
         self.last = ""
         self.held = set()
+        self.pressed = (None, 0)     # the last button pressed and when, until one is let go
         self.keys = []               # presses waiting for INKEY$
         self.leaving = False
         self.idle = 0
@@ -117,6 +125,7 @@ class BasicApp(app.App):
         return names
 
     def _up(self, event):
+        self.pressed = (None, 0)
         for n in self._names(event.button):
             self.held.discard(n)
 
@@ -124,6 +133,8 @@ class BasicApp(app.App):
         button = event.button
         self.held.update(self._names(button))
         self.badge.dirty = True
+        if self._repeat(button):
+            return
         if self.setup:
             self._setup_button(button)
         elif self.menu:
@@ -139,7 +150,9 @@ class BasicApp(app.App):
             else:
                 self.leaving = True
         elif not self.basic.running:
-            if BUTTON_TYPES["UP"] in button:
+            if BUTTON_TYPES["CONFIRM"] in button and not self.typed and not self.basic.auto:
+                self.open_settings(menu=True)
+            elif BUTTON_TYPES["UP"] in button:
                 self._scroll(True, 4)
             elif BUTTON_TYPES["DOWN"] in button:
                 self._scroll(False, 4)
@@ -232,11 +245,12 @@ class BasicApp(app.App):
 
     # ---- the SETTINGS menu -----------------------------------------------
 
-    def open_settings(self, card_only=False):
+    def open_settings(self, card_only=False, menu=False):
         b = self.badge
         self.saved = (self.term.lines[:], self.term.scroll, self.term.cols, self.typed,
                       b.shapes[:], b.pen, (b.tx, b.ty, b.heading, b.down, b.turtle, b.hidden))
-        self.setup = setup_menu.Menu(self.prefs, self._apply, language.choice, card_only)
+        self.setup = setup_menu.Menu(self.prefs, self._apply, language.choice, card_only,
+                                     self.basic if menu else None)
         b.dirty = True
 
     def close_settings(self):
@@ -251,7 +265,10 @@ class BasicApp(app.App):
 
     def _setup_button(self, button):
         if button.find_parent_in_group("Keyboard") is not None:
-            action = {"ESCAPE": "BACK", "BACKSPACE": "BACK"}.get(button.name, button.name)
+            action = SAME.get(button.name, button.name)
+            action = {"ESCAPE": "BACK", "BACKSPACE": "BACK"}.get(action, action)
+            if self.setup.page in ("MENU", "FILE") and self._shortcut(action):
+                return
         else:
             action = None
             for kind, act in (("CANCEL", "BACK"), ("CONFIRM", "ENTER"), ("UP", "UP"),
@@ -259,13 +276,56 @@ class BasicApp(app.App):
                 if BUTTON_TYPES[kind] in button:
                     action = act
                     break
-        if action in ("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK"):
-            self.setup.key(action)
-            if self.setup.done:
-                again = self.again if self.setup.card_only and self.setup.chosen else None
+        if action in ("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK") + PAGE_KEYS:
+            self._setup_key(action)
+
+    def _setup_key(self, action):
+        self.setup.key(action)
+        if self.setup.done:
+            again = self.again if self.setup.card_only and self.setup.chosen else None
+            command = self.setup.command
+            self.close_settings()
+            if command:
+                self._command(*command)
+            if again:
+                again()
+
+    def _shortcut(self, name):
+        """SQUARE run, CIRCLE list, CLOUD save, shift and CLOUD load, DIAMOND find: as if picked
+        from the menu, at an empty prompt or with the menu open. True if it was one of them."""
+        if name == "CLOUD" and any(n in self.held for n in ("SHIFT", "LSHIFT", "RSHIFT")):
+            name = "SHIFT CLOUD"
+        if name != "DIAMOND" and name not in SHORTCUTS:
+            return False
+        if name == "DIAMOND":
+            if self.setup:
                 self.close_settings()
-                if again:
-                    again()
+            self._command("type", 'FIND "')
+            return True
+        if not self.setup:
+            self.open_settings(menu=True)
+        self.setup.go(*SHORTCUTS[name])
+        self._setup_key("ENTER")
+        return True
+
+    def _command(self, how, text):
+        """From the menu: put it on the prompt, and press ENTER or leave that to the user."""
+        self.term.scroll = 0
+        self._set_typed(text)
+        if how == "enter":
+            self._key("ENTER")
+
+    def _repeat(self, button):
+        """Is this the last button still held down, sending itself again? One press of ESC,
+        ENTER, badge C or F does one thing: it doesn't go on through the next page."""
+        keyboard = button.find_parent_in_group("Keyboard") is not None
+        now = time.ticks_ms()
+        was, at = self.pressed
+        this = (keyboard, button.name)
+        self.pressed = (this, now)
+        return this == was and time.ticks_diff(now, at) < REPEAT_MS and (
+            button.name in ("ESCAPE", "ENTER") if keyboard else
+            BUTTON_TYPES["CONFIRM"] in button or BUTTON_TYPES["CANCEL"] in button)
 
     def _apply(self, name, value):
         """Put one setting into effect; BasicError says why it can't be."""
@@ -301,7 +361,13 @@ class BasicApp(app.App):
         basic = self.basic
         self.blink_from = time.ticks_ms()        # show the cursor while typing
         self.blink = 0
+        name = SAME.get(name, name)
+        if not (basic.running or basic.auto or self.typed) and self._shortcut(name):
+            return
         if name == "ESCAPE":
+            if not (basic.running or basic.auto or basic.pending or self.typed):
+                self.open_settings(menu=True)
+                return
             if basic.running:
                 basic.brk()
             basic.auto = None
@@ -580,12 +646,19 @@ class BasicApp(app.App):
         ctx.text_baseline = ctx.MIDDLE
         ctx.text_align = ctx.CENTER
         ctx.font_size = 18
-        ctx.rgb(*ink).move_to(0, -80).text("WHICH CARD?" if menu.page == "CARD" else menu.page)
+        rows = menu.rows()                             # puts menu.at right too
+        wide = ctx.text_width(menu.title())
+        if wide > 150:
+            ctx.font_size = 18 * 150 / wide
+        ctx.rgb(*ink).move_to(0, -80).text(menu.title())
         ctx.font_size = 16
         y = -50
-        rows = menu.rows()
-        top = max(0, min(menu.at - 2, len(rows) - 5))      # five fit
-        for label, value, selected in rows[top:top + 5]:
+        top = max(0, min(menu.at - 2, len(rows) - setup_menu.ROWS))
+        for more, y1, y2 in ((top > 0, -66, -72), (top + setup_menu.ROWS < len(rows), 60, 66)):
+            if more:                                   # there are rows above, or below
+                ctx.begin_path()
+                ctx.move_to(-6, y1).line_to(6, y1).line_to(0, y2).close_path().fill()
+        for label, value, selected in rows[top:top + setup_menu.ROWS]:
             if selected:
                 ctx.rgb(*ink).rectangle(-95, y - 11, 190, 22).fill()
                 ctx.rgb(0, 0, 0)
@@ -593,7 +666,7 @@ class BasicApp(app.App):
                 ctx.rgb(*ink)
             room = 176 if value != "IN USE" else 116
             wide = ctx.text_width(label)
-            if menu.page == "CARD" and wide > room:         # a long name: smaller
+            if menu.page in ("CARD", "LOAD", "DELETE") and wide > room:         # a long name: smaller
                 ctx.font_size = 16 * room / wide
             ctx.text_align = ctx.LEFT
             ctx.move_to(-88, y).text(label)
@@ -615,8 +688,7 @@ class BasicApp(app.App):
                 ctx.font_size = 14 * 170 / wide
             ctx.rgb(*((1.0, 0.4, 0.3) if menu.message else ink)).move_to(0, 74).text(menu.footer())
         ctx.font_size = 12
-        ctx.rgb(0.5, 0.5, 0.5).move_to(0, 92).text(
-            "ENTER CHOOSE  ESC BACK" if menu.page == "CARD" else "< > CHANGE  ESC BACK")
+        ctx.rgb(0.5, 0.5, 0.5).move_to(0, 92).text(menu.hint())
 
 
 __app_export__ = BasicApp

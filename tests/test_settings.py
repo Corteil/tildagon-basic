@@ -20,10 +20,12 @@ sys.modules["settings"] = types.SimpleNamespace(
 
 def key(a, name):
     a._down(Ev(Btn(name, "Keyboard")))
+    a._up(Ev(Btn(name, "Keyboard")))
 
 
 def badge_button(a, kind):
     a._down(Ev(Btn(kind, "Frontboard", [TYPES[kind]])))
+    a._up(Ev(Btn(kind, "Frontboard", [TYPES[kind]])))
 
 
 def fresh():

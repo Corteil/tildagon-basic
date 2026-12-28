@@ -351,6 +351,8 @@ class Interpreter:
         self.host = host
         self.dir = directory     # a folder, or AUTO_DIR
         self.program = {}        # line number -> source text
+        self.name = None         # where it was last saved or loaded, as SD:NAME
+        self.changed = False     # since then
         self.vars = {}
         self.arrays = {}
         self.auto = None         # [next line number, step] during AUTO
@@ -430,6 +432,8 @@ class Interpreter:
                     self.load(path)
                     self.host.out("LOADED\n")
                 return
+            if word == "FIND" and text.count('"') == 1:
+                text += '"'                          # the last quote can be left out
             tokens = tokenize(text)
             if tokens and tokens[0][0] == "id" and tokens[0][1] in COMMANDS:
                 self._command(Line(tokens))
@@ -523,11 +527,14 @@ class Interpreter:
         if not 0 < num < 100000:
             raise BasicError("BAD LINE NUMBER")
         if not rest:
-            self.program.pop(num, None)
+            if self.program.pop(num, None) is not None:
+                self.changed = True
             return
         tokenize(rest)           # report typing errors now
         if num not in self.program and len(self.program) >= MAX_LINES:
             raise BasicError("PROGRAM FULL")
+        if self.program.get(num) != rest:
+            self.changed = True
         self.program[num] = rest
 
     def listing(self):
@@ -549,6 +556,7 @@ class Interpreter:
             self.auto = [start, step]
         elif cmd == "NEW":
             self.program, self.vars, self.arrays = {}, {}, {}
+            self.name, self.changed = None, False
             self.host.new()
         elif cmd == "LIST":
             lo, hi = 0, 100000
@@ -670,6 +678,17 @@ class Interpreter:
         with open(path, "w") as f:
             for row in self.listing():
                 f.write(row + "\n")
+        self.name, self.changed = self._place_name(path), False
+
+    def names(self):
+        """The programs saved where SAVE and LOAD go now."""
+        import os
+        folder = self.dir
+        self._check_path(folder + "/")
+        try:
+            return sorted(f[:-4] for f in os.listdir(folder) if f.endswith(".bas"))
+        except OSError:
+            return []
 
     def delete(self, path):
         """Remove a saved program; AUTORUN stops offering it."""
@@ -679,6 +698,8 @@ class Interpreter:
             os.remove(path)
         except OSError:
             raise BasicError("NOT FOUND")
+        if self.name == self._place_name(path):
+            self.name, self.changed = None, True     # the one in memory is the only copy
         name = self.autorun_name()
         if name:
             try:
@@ -694,7 +715,7 @@ class Interpreter:
                 rows = f.read().split("\n")
         except OSError:
             raise BasicError("NOT FOUND")
-        old, self.program = self.program, {}
+        old, self.program, changed = self.program, {}, self.changed
         try:
             for row in rows:
                 row = row.strip()
@@ -703,8 +724,9 @@ class Interpreter:
                         raise BasicError("BAD FILE")
                     self._store(row)
         except BasicError:
-            self.program = old
+            self.program, self.changed = old, changed
             raise
+        self.name, self.changed = self._place_name(path), False
 
     # ---- running ---------------------------------------------------------
 
@@ -754,6 +776,7 @@ class Interpreter:
             raise BasicError("BAD RENUM")
         new = {o: start + k * step for k, o in enumerate(old)}
         self.program = {new[o]: renumber_refs(self.program[o], new) for o in old}
+        self.changed = bool(old)
 
     def _data_items(self, tokens, n):
         """DATA "TEXT", 12, -3.5: quoted text and numbers, split by commas."""

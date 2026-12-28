@@ -23,6 +23,10 @@ Type `NEW` before trying each example, because lines with the same numbers are r
 | See the program | `LIST` |
 | Repeat your last command | UP |
 | Stop a program | ESC, or badge button F |
+| Open the menu | ESC on an empty prompt, or badge button C |
+| Run, or list, with one key | SQUARE / F1 runs, CIRCLE / F4 lists |
+| Save, or load, with one key | CLOUD / F5 saves; hold Shift as well to load |
+| Find something | DIAMOND / F6, type it and press ENTER |
 | Leave the app | `EXIT`, or badge button F at the prompt |
 | Scroll the screen | TRIANGLE and CROSS (half a screen), or badge buttons A and D. Then UP and DOWN go a line at a time |
 | Change a line you can see | `LIST`, scroll until the line is highlighted, press ENTER |
@@ -277,6 +281,20 @@ It remembers where `GAME` is, the SD card or flash. `AUTORUN SD:GAME` or `AUTORU
 
 `SAVE` replaces a file with the same name without asking, and `DELETE` removes
 one without asking. `DELETE` leaves the program in memory alone; `NEW` clears that.
+
+You can also use the menu. Press ESC on an empty prompt (or badge C), then pick
+FILE:
+
+| Pick | What it does |
+|---|---|
+| SAVE | Saves under the same name. The first time, type a name after `SAVE` |
+| SAVE AS | Saves under a new name, which you type |
+| LOAD | Lists your programs: pick one |
+| NEW | Clears the program in memory |
+| DELETE | Lists your programs: pick one to delete |
+
+The menu asks before you lose changes that aren't saved, and before it deletes a
+program. It also has RUN, LIST, SETTINGS and EXIT. ESC goes back.
 
 Programs are saved on the SD card whenever one is in, and on the badge
 otherwise, so `DIR` shows the card's programs while it is in. The card appears

@@ -22,11 +22,19 @@ For the example programs, see [Examples](#examples).
 | ENTER | Run the line, or store it if it starts with a number |
 | UP | Recall the last command (scrolled back: up a line) |
 | DOWN | Scrolled back: down a line |
-| TRIANGLE / CROSS | Page up / page down, half a screen |
+| TRIANGLE / CROSS | Page up / page down, half a screen; a page of a menu |
+| SQUARE | `RUN` |
+| CIRCLE | `LIST` |
+| CLOUD, Shift + CLOUD | Save, load, as in the FILE menu |
+| DIAMOND | Puts `FIND "` on the prompt: type what to look for |
 | LEFT / RIGHT | Move the cursor; typing goes in at the cursor, BACKSPACE deletes before it |
-| ESC | Stop a program |
+| ESC, or badge C | The menu: RUN, LIST, FILE, SETTINGS, EXIT. ESC first clears what is typed, or stops a program |
 | Badge F | Stop a program; press again to leave (or type `EXIT`) |
 | Badge A / D, or joystick up / down | Scroll the screen |
+
+On a keyboard without shape keys, F1 to F6 are SQUARE, TRIANGLE, CROSS, CIRCLE, CLOUD and
+DIAMOND. All but TRIANGLE and CROSS need an empty prompt or the menu. The Keyboard
+Hexpansion's stock driver doesn't send the shape keys; the menu does the same jobs.
 
 While scrolled back, the bottom row of the window is highlighted; ENTER on a
 program line (from `LIST`) puts it on the prompt to change. After a `LIST`, the
@@ -50,6 +58,10 @@ the prompt to fix.
     LIST             shows its lines
     DELETE MYGAME    removes the saved file (the program in memory stays)
     NEW              clears the program in memory
+
+ESC and FILE does the same without typing the commands: SAVE, SAVE AS, LOAD,
+NEW and DELETE. LOAD and DELETE list your programs. It asks before losing
+changes that aren't saved, or deleting; the typed commands don't.
 
 Programs go on the SD card (`/sdcard/basic`, or `/sdcard_1/basic` with the
 dual micro-SD hexpansion) whenever one is in, and on the badge (`/basic`)
@@ -197,7 +209,7 @@ An I2S amp cannot be detected: with none fitted, the commands run silently.
 
 ## Settings
 
-Type `SETTINGS` for the settings menu. UP / DOWN (or badge A / D) pick a line,
+Press ESC and pick SETTINGS, or type `SETTINGS`, for the settings menu. UP / DOWN (or badge A / D) pick a line,
 LEFT / RIGHT or ENTER (badge E / B / C) change it, ESC (badge F) goes back.
 Whatever was on the screen comes back when you leave.
 

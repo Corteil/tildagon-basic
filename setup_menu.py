@@ -1,9 +1,10 @@
-"""The SETTINGS menu: text size and colour, sound, and where programs are saved.
+"""The menu on ESC (run, list, files, settings), and the SETTINGS menu: text size and
+colour, sound, and where programs are saved.
 
 No badge imports: the app gives it `apply(name, value)`, which puts a
 setting into effect or raises BasicError with a reason.
 """
-from .basic import AUTO_DIR, BADGE_DIR, SD_DIR, BasicError
+from .basic import AUTO_DIR, BADGE_DIR, SD_DIR, BasicError, WhichCard
 
 # name, font size, row height, columns, rows
 SIZES = (("SMALL", 12, 14, 24, 11), ("MEDIUM", 16, 18, 18, 9), ("LARGE", 20, 22, 14, 7))
@@ -19,9 +20,14 @@ CHOICES = {"size": [s[0] for s in SIZES], "colour": [c[0] for c in COLOURS],
            "pins": list(PINS), "files": [p[0] for p in PLACES],
            "speed": list(range(11)), "cursor": ["LINE", "BLOCK"]}
 KEY = "tildabasic."
+ROWS = 5                     # lines of a page that are on the screen at once
 
 # page -> [(label, setting name or action)]
 PAGES = {
+    "MENU": [("RUN", "=RUN"), ("LIST", "=LIST"), ("FILE", ">FILE"), ("SETTINGS", ">SETTINGS"),
+             ("EXIT", "=EXIT")],
+    "FILE": [("SAVE", "!save"), ("SAVE AS", "!save as"), ("LOAD", "!LOAD"), ("NEW", "!new"),
+             ("DELETE", "!DELETE")],
     "SETTINGS": [("FONT", ">FONT"), ("SOUND", ">SOUND"), ("FILES", ">FILES"),
                  ("TURTLE", ">TURTLE"), ("DONE", "<")],
     "FONT": [("SIZE", "size"), ("COLOUR", "colour"), ("CURSOR", "cursor"), ("BACK", "<")],
@@ -30,6 +36,8 @@ PAGES = {
     "FILES": [("SAVE TO", "files"), ("BACK", "<")],
     "TURTLE": [("SPEED", "speed"), ("BACK", "<")],
 }
+PARENT = {"FILE": "MENU", "LOAD": "FILE", "DELETE": "FILE", "CARD": "FILES"}      # else SETTINGS
+TITLES = {"MENU": "TILDABASIC", "LOAD": "SELECT FILE", "DELETE": "DELETE FILE", "CARD": "SELECT CARD"}
 
 
 def size(name):
@@ -90,14 +98,20 @@ class Prefs:
 
 
 class Menu:
-    def __init__(self, prefs, apply, choice=None, card_only=False):
-        """choice: the app's sdcards.Choice. card_only: just ask which card."""
+    def __init__(self, prefs, apply, choice=None, card_only=False, basic=None):
+        """choice: the app's sdcards.Choice. card_only: just ask which card. basic: the
+        interpreter, for the ESC menu; without, it is the SETTINGS menu."""
         self.prefs = prefs
         self.apply = apply
         self.choice = choice
         self.card_only = card_only
         self.chosen = False          # a card was picked on the CARD page
-        self.page = "SETTINGS"
+        self.basic = basic
+        self.names = []              # on the LOAD and DELETE pages
+        self.asking = None           # (page, question, command): are you sure?
+        self.then = None             # the page to open once a card is chosen
+        self.command = None          # what to do when done: ("enter" or "type", text)
+        self.page = self.root = "MENU" if basic else "SETTINGS"
         self.at = 0
         self.message = ""
         self.done = False
@@ -113,14 +127,34 @@ class Menu:
         self.page, self.at = "CARD", cards.index(card) if card else 0
 
     def items(self):
+        if self.page == "SURE":
+            return [("NO", "<"), ("YES", "!sure")]
+        if self.page in ("LOAD", "DELETE"):
+            return [(n, "!pick") for n in self.names] + [("BACK", "<")]
         if self.page == "CARD":
             return [(c.title.upper(), c) for c in self._cards()[0]] + [("BACK", "<")]
         if self.page == "FILES" and len(self._cards()[0]) > 1:
             return PAGES["FILES"][:1] + [("CARD", ">CARD")] + PAGES["FILES"][1:]
         return PAGES[self.page]
 
+    def go(self, page, label):
+        """Straight to a line of the MENU or FILE page."""
+        self.page, self.message = page, ""
+        self.at = [name for name, _ in PAGES[page]].index(label)
+
+    def title(self):
+        return self.asking[1] if self.page == "SURE" else TITLES.get(self.page, self.page)
+
+    def hint(self):
+        if self.items()[self.at][1] in DEFAULTS:
+            return "< > CHANGE  ESC BACK"
+        return "ENTER PICK  ESC BACK"
+
     def footer(self):
-        """The line under the list: a message, or on the CARD page the card in use."""
+        """The line under the list: a message, the program in memory, or the card in use."""
+        if self.page in ("MENU", "FILE") and not self.message and self.basic.program:
+            name = (self.basic.name or "NO NAME").split(":")[-1]
+            return name + (": NOT SAVED" if self.basic.changed else "")
         if self.message or self.page != "CARD":
             return self.message
         card = self._cards()[1]
@@ -152,13 +186,20 @@ class Menu:
             self.at = (self.at - 1) % len(items)
         elif action == "DOWN":
             self.at = (self.at + 1) % len(items)
+        elif action == "TRIANGLE":           # shape keys: a page up, a page down
+            self.at = max(0, self.at - ROWS)
+        elif action == "CROSS":
+            self.at = min(len(items) - 1, self.at + ROWS)
         elif action == "BACK":
             self._back()
         elif self.page == "CARD" and what != "<":
             if action in ("ENTER", "RIGHT"):
                 self.choice.use(what)
                 self.chosen = True
-                self._back()
+                if self.then:
+                    self._open_files(self.then)
+                else:
+                    self._back()
         elif what in DEFAULTS:
             if action in ("RIGHT", "ENTER"):
                 self._change(what, 1)
@@ -171,21 +212,86 @@ class Menu:
                 self._card_page()
             elif what[0] == ">":
                 self.page, self.at = what[1:], 0
+            elif what[0] == "=":
+                self._finish("enter", what[1:])
             elif what == "!test":
                 self._try("test", None)
+            else:
+                self._file(what[1:], label)
+
+    # ---- the FILE page ---------------------------------------------------
+
+    def _finish(self, how, text):
+        self.command = (how, text)
+        self.done = True
+
+    def _sure(self, question, command):
+        self.asking = (self.page, question, command)
+        self.page, self.at = "SURE", 0
+
+    def _file(self, what, label):
+        basic = self.basic
+        if what in ("LOAD", "DELETE"):
+            self._open_files(what)
+        elif what in ("save", "save as"):
+            if not basic.program:
+                self.message = "NOTHING TO SAVE"
+            elif what == "save" and basic.name:
+                self._finish("enter", "SAVE " + basic.name)
+            else:
+                self._finish("type", "SAVE ")            # the name is typed at the prompt
+        elif what == "new" or what == "pick" and self.page == "LOAD":
+            command = "NEW" if what == "new" else "LOAD " + label
+            if basic.program and basic.changed:
+                self._sure("LOSE CHANGES?", command)
+            else:
+                self._finish("enter", command)
+        elif what == "pick":
+            self._sure("DELETE %s?" % label, "DELETE " + label)
+        elif what == "sure":
+            self._finish("enter", self.asking[2])
+
+    def _open_files(self, page):
+        try:
+            self.names = self.basic.names()
+        except WhichCard:
+            self._card_page()
+            self.then = page                 # once there is an answer
+            return
+        except BasicError as e:
+            self.page, self.at, self.message = "FILE", self._row("FILE", "!" + page), str(e)
+            return
+        self.then = None
+        self.page, self.at = page, 0
+        if not self.names:
+            self.message = "NO PROGRAMS HERE"
+
+    def _row(self, page, what):
+        return [w for _, w in PAGES[page]].index(what)
 
     def _back(self):
         if self.card_only:
             self.done = True
-        elif self.page == "SETTINGS":
-            self.done = True
+            return
+        was = self.page
+        if was == "SETTINGS":
             self.prefs.save()
-        elif self.page == "CARD":
+        if was == self.root:
+            self.done = True
+        elif was == "SURE":
+            self.page, self.at = self.asking[0], 0
+            what = self.asking[2]
+            if self.page == "FILE":
+                self.at = self._row("FILE", "!new")
+            elif what.split(" ", 1)[-1] in self.names:
+                self.at = self.names.index(what.split(" ", 1)[1])
+        elif was == "CARD" and self.then:
+            self.page, self.at, self.then = "FILE", self._row("FILE", "!" + self.then), None
+        elif was == "CARD":
             self.page, self.at = "FILES", 1
         else:
-            names = [w for _, w in PAGES["SETTINGS"]]
-            self.at = names.index(">" + self.page)
-            self.page = "SETTINGS"
+            self.page = PARENT.get(was, "MENU" if was == "SETTINGS" else "SETTINGS")
+            self.at = self._row(self.page, ("!" if was in ("LOAD", "DELETE") else ">") + was)
 
     def _change(self, name, step):
         """Next choice that works; ones that can't be used are skipped, with the reason."""
